@@ -452,9 +452,10 @@ function loadSheetByUrl(url){
    blocker, 1 = back-centre server, 2 = front attacker, 3 = front,
    4 / 5 = back. Slots without a member keep the standard country sheet.
    mods are subtle per-player differences, applied to BOTH teams:
-     spd movement-speed multiplier (non-controlled players)
-     rcv defence reach bonus (defenseCheck; also scales the controlled
-         defender's distance thresholds)
+     spd movement-speed multiplier (glide speed; for the player's team it
+         also feeds the active row's translation speed as the row mean)
+     rcv defence reach bonus (defenseCheck; for the player's team it
+         scales the row receiver's position-only radius in defenseCheck)
      err defPlan positioning-error / reaction-delay scale for that defender
      blk block modifier (CPU planBlock attempt+success, player block success)
      jump jump-height bonus for spike / block jumps
@@ -570,7 +571,7 @@ function poseForPlayer(p){
   var f = G.flight;
   if ((p.y || 0) > 0.06){
     if (G.phase === 'attack'){
-      if (G.attackTeam === p.team && p === P(p.team)[2]) return POSE.spike;
+      if (G.attackTeam === p.team && p === atkOf(p.team)) return POSE.spike;
       if (G.attackTeam !== p.team && p === P(p.team)[0]) return POSE.block;
     }
     if (f && f.kind === 'attack' && f.team !== p.team && p === P(p.team)[0]) return POSE.block;
@@ -578,14 +579,14 @@ function poseForPlayer(p){
   }
   if (f){
     if (f.kind === 'toss' && p === P(f.team)[0] && f.t < 0.75) return POSE.toss;
-    if (f.kind === 'feint' && f.team === p.team && p === P(p.team)[2] && f.t < 0.35) return POSE.feint;
-    if (f.kind === 'attack' && f.team === p.team && p === P(p.team)[2] && f.t < 0.3) return POSE.spike;
+    if (f.kind === 'feint' && f.team === p.team && p === atkOf(p.team) && f.t < 0.35) return POSE.feint;
+    if (f.kind === 'attack' && f.team === p.team && p === atkOf(p.team) && f.t < 0.3) return POSE.spike;
     if ((f.kind === 'serve' || f.kind === 'attack' || f.kind === 'feint' || f.kind === 'lob') && f.team !== p.team && f.t > 0.5 &&
         G.defPlan && G.defPlan.team === p.team && G.defPlan.player === p) return POSE.receive;
   }
   var dx = (p.tx !== undefined ? p.tx : p.baseX) - p.x, dz = (p.tz !== undefined ? p.tz : p.baseZ) - p.z;
   var moving = Math.sqrt(dx*dx + dz*dz) > 0.22 ||
-    (p === G.ctrl && (keys.up || keys.down || keys.left || keys.right || stick.mag > 0.2) &&
+    (p.team === 0 && G.rowPush && p.role === G.rowNow &&
      (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss'));
   if (moving) return (Math.floor(performance.now() / 120 + p.phase * 2) % 2 === 0) ? POSE.runA : POSE.runB;
   return POSE.idle;
@@ -719,7 +720,7 @@ var teamHockeyImgs8 = [loadHockeyImg8Set('JPN'), loadHockeyImg8Set('CZE')];
 
 /* ============================ HD-2D renderer (Three.js) ============================ */
 var renderer, scene, camera, sunLight, hemiLight;
-var groupA, groupB, ballMesh, ballShadow, landRing, puckMesh, puckShadow, ctrlRingB, readRingB;
+var groupA, groupB, ballMesh, ballShadow, landRing, puckMesh, puckShadow, ctrlRingB, readRingB, rowRingsA;
 var actorsA = [], actorsB = [];   // {mesh, shadowMesh, contact[], player}
 var camPos = new THREE.Vector3(0, 25, 35);
 /* Side A match camera = quarter view (user direction 2026-12-24): the
@@ -910,6 +911,16 @@ function buildVolley(){
   landRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 40),
     new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false}));
   landRing.rotation.x = -Math.PI/2; landRing.position.y = 0.02; landRing.renderOrder = 3; grp.add(landRing);
+  // active-row markers: a mustard ring under each player of the row the
+  // stick currently drives (the FDS training mode marked the movable
+  // players the same way)
+  rowRingsA = [];
+  for (var rri = 0; rri < 3; rri++){
+    var rring = new THREE.Mesh(new THREE.RingGeometry(0.40, 0.54, 28),
+      new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false}));
+    rring.rotation.x = -Math.PI/2; rring.position.y = 0.026; rring.renderOrder = 4; rring.visible = false;
+    grp.add(rring); rowRingsA.push(rring);
+  }
   // players
   var sheetJPN = loadSheetTextures('JPN'), sheetKOR = loadSheetTextures('KOR');
   sim.playersA.forEach(function(p){
@@ -1110,6 +1121,19 @@ function renderHD(dt){
     var rr = 1.15 - v.u * 0.71;                            // contracting landing ring (ends at ~ball radius)
     landRing.scale.set(rr, rr, rr);
     landRing.material.color.set(v.dir === 1 ? 0xE0A526 : 0x1F6E78);
+    if (rowRingsA){
+      var rowShow = G.rowNow && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss');
+      var ri2 = 0;
+      if (rowShow){
+        P(0).forEach(function(p){
+          if (p.role === G.rowNow && ri2 < 3){
+            var rg = rowRingsA[ri2++];
+            rg.visible = true; rg.position.set(p.x, 0.026, p.z);
+          }
+        });
+      }
+      for (; ri2 < 3; ri2++) rowRingsA[ri2].visible = false;
+    }
     updateActors(actorsA, dt);
   } else {
     puckMesh.position.x = H.puck.x;
@@ -1210,6 +1234,16 @@ function drawVolley8(g){
   g.fillRect(126, 182, 4, 15);   // near post
   var v = sim.volley;
   sim.playersA.forEach(function(p){ drawPlayer8(g, p.x, p.z, p.y, p.team, false, p); });
+  // active-row markers (mustard ticks under the row the stick drives)
+  if (G.rowNow && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss')){
+    g.fillStyle = '#F8B800';
+    sim.playersA.forEach(function(p){
+      if (p.team === 0 && p.role === G.rowNow){
+        var mp = proj(p.x, p.z, 0);
+        g.fillRect(mp[0] - 3, mp[1] + 2, 6, 2);
+      }
+    });
+  }
   // landing ring (contracting) + ball shadow + ball
   var lp = proj(v.land.x, v.land.z, 0);
   var rr = (1.15 - v.u * 0.85) * 6;   // landing ring scaled down with the smaller ball
@@ -1695,8 +1729,28 @@ function lamp(id){
 /* ============================ game state (Side A) ============================ */
 var G = { state:'title', userPaused:false, score:[0,0], serveTeam:0, rally:0, pointTarget:null,
   flight:null, phase:'', phaseT:0, attackTeam:-1, tossQuick:false, attackPoint:{x:0,z:0},
-  ctrl:null, pendingReceive:null, defPlan:null, blockPlan:null, frozen:[0,0],
+  ctrl:null, defPlan:null, blockPlan:null, frozen:[0,0],
+  atkSlot:2, bHeld:false, atkHeld:false, rowNow:null, rowPush:false,
   ema:{course:0, feint:0, block:0}, msgT:0, serveTimer:0, gatherT:0, preBlockT:-9, now:0 };
+/* Side A controls (2026-12-25, user decision: original FDS-style controls,
+   rally-point scoring kept):
+   - The stick moves a whole ROW of the player's team: the back row while
+     the ball is behind the attack line (ATTACK_LINE), the front row while
+     it is in front of it; during serve states the back row. The row keeps
+     its formation and translates as one unit.
+   - Receiving is position-only: at flight arrival the nearest player of
+     the active row is compared with the landing point (RECEIVE_R). Button
+     input never changes the outcome; a very clean take (well inside the
+     radius) produces a quick toss.
+   - A (ball on the opponent's side): the front row gathers at the net.
+   - B hold + direction: attack techniques (straight / cross / feint /
+     cross-feint / aero) and blocks (B alone = centre block, B + side =
+     two-man block with the adjacent front player).
+   - When the setter touches the ball, the stick's sideways tilt picks
+     the toss target zone and the nearest front player attacks.
+   - Serve: stick forward/back adjusts depth, sideways adjusts course. */
+var ATTACK_LINE = 3.0;   // |x| beyond this = behind the attack line (back row territory)
+var RECEIVE_R = 2.3;     // player receive radius, in VSCALE units (effective ~1.53 world units before trait scaling)
 var PATTERN_ERR = [[0,0],[1.3,0.9],[-1.1,1.5],[0.7,-1.3],[-1.5,-0.7],[0.9,1.8]];
 var PATTERN_ATK = [-2.6, 2.8, 0.4, 3.4, -3.4, 1.8];
 function sideSign(t){ return t === 0 ? -1 : 1; }
@@ -1717,7 +1771,6 @@ function resetPositions(){
   sim.playersA.forEach(function(p){ p.tx = p.baseX; p.tz = p.baseZ; p.jumpT = 0; p.y = 0; });
   var srv = P(G.serveTeam)[1];
   srv.tx = sideSign(G.serveTeam) * 8.2; srv.tz = srv.baseZ;
-  G.ctrl = G.serveTeam === 0 ? srv : P(0)[0];
 }
 function ballAtServer(){
   var srv = P(G.serveTeam)[1];
@@ -1746,11 +1799,41 @@ function designatedDefender(team, tx, tz){
   });
   return best;
 }
+/* The row that answers a ball landing at (tx, tz): behind the attack line
+   the back row, in front of it the front row (original FDS rule). */
+function rowForTarget(tx){ return Math.abs(tx) > ATTACK_LINE ? 'back' : 'front'; }
+function rowReceiver(team, tx, tz){
+  var row = rowForTarget(tx);
+  var ps = P(team).filter(function(p){ return p.role === row; });
+  var best = ps[0], bd = 1e9;
+  ps.forEach(function(p){ var d = dist2d(p.x, p.z, tx, tz); if (d < bd){ bd = d; best = p; } });
+  return best;
+}
+/* Which row of the player's team the stick drives right now (null = the
+   play is scripted / no row control: own receive->toss->attack sequence,
+   own attack phase, point breaks, title). */
+function activeRow(){
+  if (G.state === 'serve_wait' || G.state === 'serve_toss') return 'back';
+  if (G.state !== 'rally') return null;
+  var f = G.flight;
+  if (f){
+    if (f.team === 1) return rowForTarget(f.tx);          // incoming: the row follows the target depth
+    if (f.kind === 'receive' || f.kind === 'toss') return null;
+    return 'front';
+  }
+  if (G.phase === 'attack') return G.attackTeam === 0 ? null : 'front';
+  return 'front';
+}
+/* The current attacker of a team: slot 2 by default; for the player's
+   team the toss selection (startToss) may pick another front player. */
+function atkOf(team){ return P(team)[team === 0 ? (G.atkSlot == null ? 2 : G.atkSlot) : 2]; }
 function planDefense(kind, team, tx, tz){
   G.defPlan = null;
   if (['serve','attack','feint','lob'].indexOf(kind) < 0) return;
   var defTeam = 1 - team;
-  var dp = designatedDefender(defTeam, tx, tz);
+  // the player's defence is row-based: the plan tracks the predicted row
+  // receiver (used for the receive pose and scripted-phase gliding)
+  var dp = defTeam === 0 ? rowReceiver(0, tx, tz) : designatedDefender(defTeam, tx, tz);
   var rk = teamRank(defTeam), ai = teamAI(defTeam);
   var err = PATTERN_ERR[G.rally % PATTERN_ERR.length];
   // member traits: a steady defender (err) shrinks the positioning error
@@ -1762,7 +1845,6 @@ function planDefense(kind, team, tx, tz){
     delay: (rk.reactDelay + (ai ? 0 : 0.16)) * ((dp.mods && dp.mods.err) ? (0.7 + 0.3 * dp.mods.err) : 1),
     errX: (ai ? (Math.random()*0.5 - 0.25) : err[0] * sideSign(defTeam) * -1) * errS,
     errZ: (ai ? (Math.random()*0.5 - 0.25) : err[1]) * errS };
-  if (defTeam === 0) G.ctrl = dp;
 }
 function planBlock(kind, team, tx, tz){
   G.blockPlan = null;
@@ -1797,7 +1879,24 @@ function startReceive(team, btn, fromFlight){
 function startToss(team, quick){
   var b = sim.volley.ball;
   var atk = P(team)[2];
+  G.atkSlot = 2;
   var ax = sideSign(team) * 2.0, az = clamp(b.z + (quick ? 0.4 : 1.1) * (G.rally % 2 ? 1 : -1), -3.4, 3.4);
+  if (team === 0){
+    // toss selection (original FDS rule): while the setter touches the
+    // ball, a sideways stick tilt picks the toss target zone; the front
+    // player nearest that zone becomes the attacker. No tilt = default.
+    var mi = moveInput();
+    if (Math.abs(mi.z) > 0.4){
+      az = mi.z > 0 ? 2.6 : -2.6;
+      var best = null, bd = 1e9;
+      P(0).forEach(function(p){
+        if (p.role !== 'front') return;
+        var dd = Math.abs(p.z - az);
+        if (dd < bd){ bd = dd; best = p; }
+      });
+      if (best){ atk = best; G.atkSlot = best.slotA; }
+    }
+  }
   atk.tx = ax; atk.tz = az;
   G.attackPoint = { x:ax, z:az };
   // member traits: the setter's toss tempo (slot 0) and a connecting
@@ -1811,17 +1910,17 @@ function startToss(team, quick){
 function startAttackPhase(team, quick){
   G.phase = 'attack'; G.attackTeam = team; G.tossQuick = quick;
   G.phaseT = team === 0 ? 0.65 : 0.3 + Math.random() * 0.25;
-  var atk = P(team)[2];
+  var atk = atkOf(team);
   atk.tx = G.attackPoint.x; atk.tz = G.attackPoint.z;
   jumpPlayer(atk, 0.95 + ((atk.mods && atk.mods.jump) || 0), G.phaseT + 0.15);
   if (team === 0){
-    G.ctrl = atk;
-    setMsg('B＋方向：スパイク／クロス／フェイント（A：高く返す）', 1.6);
+    G.atkHeld = false;
+    setMsg('B＋方向：スパイク／クロス／フェイント／クロスフェイント（A：高く返す）', 1.6);
   }
 }
 function attackFlight(team, kind, tx, tz, dur){
   var b = sim.volley.ball;
-  var atk = P(team)[2];
+  var atk = atkOf(team);
   // member traits: the attacker's own power (slot 2) and a finisher's
   // dig (lastReceiver) both speed the ball up
   var durMul = (atk.mods && atk.mods.atkD) || 1;
@@ -1829,13 +1928,25 @@ function attackFlight(team, kind, tx, tz, dur){
   fly(kind, team, G.attackPoint.x, G.attackPoint.z, b.y, tx, tz, dur * durMul, kind === 'feint' ? 1.75 : 1.6, {});   // feint: soft arc that just clears the tape (NET_TOP)
   beep(kind === 'feint' ? 380 : 110, kind === 'feint' ? 0.08 : 0.14, null, 0.1);
 }
+/* B + direction technique table (original FDS style): back = feint,
+   back + side = cross-feint, side = cross, forward = aero (power deep),
+   no direction = straight spike. */
+function typeFromDir(d){
+  if (d.x < 0 && d.z !== 0) return 'crossfeint';
+  if (d.x < 0) return 'feint';
+  if (d.x > 0) return 'aero';
+  if (d.z !== 0) return 'cross';
+  return 'spike';
+}
 function decidePlayerAttack(type){
   if (G.phase !== 'attack' || G.attackTeam !== 0) return;
   var d = dirInput();
+  if (type === 'auto') type = typeFromDir(d);
   var kind = 'attack', tx, tz, dur = 0.78;
-  var atk = P(0)[2];
+  var atk = atkOf(0);
   if (type === 'aero'){ tx = 7.4 + Math.random() * 1.1; tz = clamp(d.z * 3.0 + atk.tz * 0.3, -4.2, 4.2); dur = 0.5; }
   else if (type === 'cross'){ tx = 5.6; tz = (d.z !== 0 ? d.z : (atk.tz >= 0 ? -1 : 1)) * 3.6; dur = 0.66; }
+  else if (type === 'crossfeint'){ kind = 'feint'; tx = 1.05; tz = (d.z !== 0 ? d.z : (atk.tz >= 0 ? 1 : -1)) * 3.3; dur = 0.95; }
   else if (type === 'feint'){ kind = 'feint'; tx = 1.05; tz = clamp(atk.tz + d.z * 1.1, -3.6, 3.6); dur = 0.95; }
   else if (type === 'direct'){ tx = 6.4; tz = clamp(atk.tz * 0.5 + d.z * 2.0, -4.2, 4.2); dur = 0.6; }
   else if (type === 'lob'){ kind = 'lob'; tx = 4.6; tz = clamp(atk.tz * 0.4 + d.z * 2.4, -4.2, 4.2); dur = 1.05; }
@@ -1887,16 +1998,20 @@ function decideCPUAttack(){
   attackFlight(1, 'attack', tx, tz, 0.85 * (1.9 - rk.speedMul));
 }
 function defenseCheck(defTeam, flight){
-  var dp = G.defPlan && G.defPlan.team === defTeam ? G.defPlan.player : designatedDefender(defTeam, flight.tx, flight.tz);
-  var d = dist2d(dp.x, dp.z, flight.tx, flight.tz);
-  if (defTeam === 0 && dp === G.ctrl){
-    var pend = G.pendingReceive;
-    var rcvS = 1 + ((dp.mods && dp.mods.rcv) || 0) * 0.8;   // member trait: a great digger covers more court
-    if (pend && (G.now - pend.time) < 0.6 && d < 2.1 * VSCALE * rcvS) return { ok:true, btn:pend.btn, via:'player' };
-    if (d < 0.85 * VSCALE * rcvS) return { ok:true, btn:'A', via:'auto' };
-    if (d < 1.6 * VSCALE * rcvS && Math.random() < 0.3) return { ok:false, lob:true };
+  if (defTeam === 0){
+    // position-only (original FDS rule): the nearest player of the row
+    // that owns the landing zone vs the landing point. Button input never
+    // changes the outcome; a clean take (well inside the radius) earns a
+    // quick toss. The receiver's rcv trait scales the radius.
+    var rp = rowReceiver(0, flight.tx, flight.tz);
+    var rd = dist2d(rp.x, rp.z, flight.tx, flight.tz);
+    var rcvS = 1 + ((rp.mods && rp.mods.rcv) || 0) * 0.8;   // member trait: a great digger covers more court
+    var radius = RECEIVE_R * VSCALE * rcvS;
+    if (rd < radius) return { ok:true, btn: rd < radius * 0.45 ? 'B' : 'A', via:'row', receiver:rp };
     return { ok:false };
   }
+  var dp = G.defPlan && G.defPlan.team === defTeam ? G.defPlan.player : designatedDefender(defTeam, flight.tx, flight.tz);
+  var d = dist2d(dp.x, dp.z, flight.tx, flight.tz);
   var ai = teamAI(defTeam);
   var reach = defTeam === 1 ? (ai ? 1.5 : 1.2) : (ai ? 1.35 : 1.05);
   if (dp.mods && dp.mods.rcv) reach += dp.mods.rcv;   // member trait: digger's reach
@@ -1941,9 +2056,8 @@ function onFlightArrive(f){
   var defTeam = 1 - f.team;
   var res = defenseCheck(defTeam, f);
   if (res.ok){
-    G.lastReceiver = (G.defPlan && G.defPlan.team === defTeam) ? G.defPlan.player : designatedDefender(defTeam, f.tx, f.tz);
+    G.lastReceiver = res.receiver || ((G.defPlan && G.defPlan.team === defTeam) ? G.defPlan.player : designatedDefender(defTeam, f.tx, f.tz));
     if (res.via === 'read') lamp('scanLamp');
-    G.pendingReceive = null;
     startReceive(defTeam, res.btn, f);
   } else if (res.lob){
     fly('lob', defTeam, b.x, b.z, 1.2, sideSign(f.team) * 6.6, clamp(-f.tz * 0.5 + (Math.random() * 2 - 1), -4, 4), 1.05, 2.7, {});
@@ -1953,7 +2067,7 @@ function onFlightArrive(f){
   }
 }
 function scorePoint(team){
-  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null;
+  G.flight = null; G.defPlan = null; G.blockPlan = null; G.atkHeld = false; G.bHeld = false;
   G.score[team]++;
   updateHud();
   whistle();
@@ -1981,12 +2095,12 @@ function endMatch(){
 }
 function startRally(){
   G.rally++;
-  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null; G.lastReceiver = null;
+  G.flight = null; G.defPlan = null; G.blockPlan = null; G.lastReceiver = null; G.atkHeld = false; G.atkSlot = 2;
   G.frozen = [0, 0]; G.gatherT = 0;
   resetPositions();
   G.state = 'serve_wait';
   G.serveTimer = G.serveTeam === 1 ? 1.15 + Math.random() * 0.5 : 0;
-  setMsg(G.serveTeam === 0 ? 'サーブ：Aでトス → Aで打つ' : oppCountry().name + ' のサーブ', 2.0);
+  setMsg(G.serveTeam === 0 ? 'サーブ：Aでトス → Aで打つ（十字で遠近・コース）' : oppCountry().name + ' のサーブ', 2.0);
 }
 function serveToss(){
   G.state = 'serve_toss'; G.phaseT = 0;
@@ -1998,6 +2112,13 @@ function serveHit(byB){
   var q = byB ? 0.4 : 1 - Math.min(1, Math.abs(G.phaseT - 0.45) / 0.45);
   var team = G.serveTeam;
   var tx = sideSign(1 - team) * (6.0 + q * 2.2);
+  if (team === 0){
+    // serve aim (original FDS rule): stick forward/back adjusts the
+    // landing depth, sideways adjusts the course; the toss timing (q)
+    // still decides the arc height
+    var dep = clamp(6.0 + q * 2.2 + (d.x > 0 ? 1.1 : d.x < 0 ? -1.5 : 0), 3.6, 8.6);
+    tx = dep;
+  }
   var tz = clamp(d.z * 3.4 + srv.tz * 0.3, -4.2, 4.2);
   G.state = 'rally';
   var srvM = srv.mods || {};   // member traits of the server (slot 1)
@@ -2038,8 +2159,12 @@ function moveInput(){
   return r;
 }
 function frontGather(){
-  var f = P(0)[0];
-  f.tx = -0.85; f.tz = clamp(sim.volley.ball.z * 0.6, -3.4, 3.4);
+  // the whole front row gathers at the net (original FDS A-button tactic)
+  var bz = clamp(sim.volley.ball.z * 0.6, -2.2, 2.2);
+  var spots = { 0: bz, 2: clamp(bz + 1.7, -3.6, 3.6), 3: clamp(bz - 1.7, -3.6, 3.6) };
+  P(0).forEach(function(p){
+    if (p.role === 'front'){ p.tx = -0.85; p.tz = spots[p.slotA]; }
+  });
   G.gatherT = 1.3;
   setMsg('前衛集合 — ブロック準備', 0.9);
 }
@@ -2056,69 +2181,84 @@ function pressA(){
     frontGather(); return;
   }
   if (!f) return;
-  if (f.team === 1 && (f.kind === 'serve' || f.kind === 'attack' || f.kind === 'feint' || f.kind === 'lob')){
-    if (sim.volley.ball.x > 0.4 && f.kind === 'attack'){ frontGather(); return; }
-    G.pendingReceive = { btn:'A', time:G.now };
+  // while the ball is on the opponent's side, A gathers the front row at
+  // the net; once it crosses, receiving is position-only (no button role)
+  if (f.team === 1 && sim.volley.ball.x > 0) frontGather();
+}
+/* Blockers for a B press: the front-centre (slot 0) alone, or with the
+   adjacent front player when a sideways direction is held (two-man
+   block, original FDS rule). */
+function blockersFor(dirZ){
+  var bs = [P(0)[0]];
+  if (dirZ > 0) bs.push(P(0)[2]);
+  else if (dirZ < 0) bs.push(P(0)[3]);
+  return bs;
+}
+function blockJump(dirZ){
+  blockersFor(dirZ).forEach(function(p){ jumpPlayer(p, 0.95 + ((p.mods && p.mods.jump) || 0), 0.5); });
+  G.preBlockT = G.now;
+  if (oppCountry().aiEnabled){
+    var rk = oppRankEntry();
+    G.ema.block = clamp(G.ema.block + (1 - G.ema.block) * rk.emaAlpha, 0, rk.emaClamp);
+  }
+}
+/* One block attempt against an incoming attack/feint flight. Position is
+   judged against the net-crossing point; the closest blocker counts. */
+function attemptBlock(f, dirZ){
+  if (f.blockTried) return;
+  f.blockTried = true;
+  blockJump(dirZ);
+  var uc = f.sx / (f.sx - f.tx);
+  var zc = f.sz + (f.tz - f.sz) * uc;
+  var bs = blockersFor(dirZ), best = null, bd = 1e9;
+  bs.forEach(function(p){ var dd = Math.abs(p.z - zc); if (dd < bd){ bd = dd; best = p; } });
+  if (!best || bd >= 1.7 * VSCALE || Math.abs(best.x) >= 1.9) return;   // nobody at the net in range
+  if (f.kind === 'feint'){
+    G.frozen[0] = 0.35;
+    lamp('readLamp');
+    setMsg('BYPASS — フェイントに跳ばされた!', 1.3);
     return;
   }
-  if (f.team === 1) frontGather();
+  var pSucc = 0.48 + (G.gatherT > 0 ? 0.14 : 0) + ((best.mods && best.mods.blk) || 0) + (bs.length > 1 ? 0.06 : 0);
+  if (Math.random() < pSucc) startBlockedFlight(1);
+  else setMsg('ブロック届かず', 0.8);
 }
 function pressB(){
   if (sim.side === 'B'){ hBtnBDown(); return; }
   ensureAudio();
   if (drone.active){ endDrone(); return; }
+  G.bHeld = true;
   if (G.state === 'serve_toss' && G.serveTeam === 0){ G.state = 'rally'; serveHit(true); return; }
   if (G.state !== 'rally') return;
   var f = G.flight, d = dirInput();
   if (G.phase === 'attack'){
-    if (G.attackTeam === 0){
-      var type = d.x > 0 ? 'aero' : d.x < 0 ? 'feint' : d.z !== 0 ? 'cross' : 'spike';
-      decidePlayerAttack(type);
-    } else {
-      jumpPlayer(P(0)[0], 0.9 + ((P(0)[0].mods && P(0)[0].mods.jump) || 0), 0.45);
-      G.preBlockT = G.now;
-      if (oppCountry().aiEnabled){
-        var rk = oppRankEntry();
-        G.ema.block = clamp(G.ema.block + (1 - G.ema.block) * rk.emaAlpha, 0, rk.emaClamp);
-      }
-    }
+    if (G.attackTeam === 0){ G.atkHeld = true; return; }   // technique is chosen by the direction at release / phase end
+    blockJump(d.z);   // anticipation jump while the opponent winds up; holding B into the flight attempts the block
     return;
   }
   if (!f) return;
   if (f.team === 1 && (f.kind === 'attack' || f.kind === 'feint')){
-    var b = sim.volley.ball;
-    if (b.x > 0 && G.ctrl === P(0)[0]){
-      // block attempt at the net
-      jumpPlayer(G.ctrl, 0.95 + ((G.ctrl.mods && G.ctrl.mods.jump) || 0), 0.5);
-      G.preBlockT = G.now;
-      if (oppCountry().aiEnabled){
-        var rk2 = oppRankEntry();
-        G.ema.block = clamp(G.ema.block + (1 - G.ema.block) * rk2.emaAlpha, 0, rk2.emaClamp);
-      }
-      if (Math.abs(G.ctrl.z - f.tz) < 1.7 * VSCALE && Math.abs(G.ctrl.x) < 1.6 * VSCALE){
-        if (f.kind === 'feint'){
-          G.frozen[0] = 0.35;
-          lamp('readLamp');
-          setMsg('BYPASS — フェイントに跳ばされた!', 1.3);
-        } else if (Math.random() < 0.48 + (G.gatherT > 0 ? 0.14 : 0) + ((G.ctrl.mods && G.ctrl.mods.blk) || 0)){   // member trait: blocker (slot 0)
-          startBlockedFlight(1);
-        } else setMsg('ブロック届かず', 0.8);
-      }
-      return;
-    }
-    G.pendingReceive = { btn:'B', time:G.now };
+    var uc = f.sx / (f.sx - f.tx);
+    if (f.t <= uc + 0.05) attemptBlock(f, d.z);   // not yet crossed: block; after that, receiving is position-only
     return;
   }
-  if (f.team === 1){ G.pendingReceive = { btn:'B', time:G.now }; return; }
   if (f.team === 0 && (f.kind === 'receive' || f.kind === 'toss') && d.x > 0 && Math.abs(sim.volley.ball.x) < 3.4){
-    // direct / 2-attack before the toss completes
+    // direct / 2-attack before the toss completes (the setter attacks)
     var atk = P(0)[0];
-    G.ctrl = atk;
+    G.atkSlot = 0;
     jumpPlayer(atk, 0.9 + ((atk.mods && atk.mods.jump) || 0), 0.45);
     G.attackPoint = { x:-2.0, z: sim.volley.ball.z };
     G.phase = 'attack'; G.attackTeam = 0;
     decidePlayerAttack('direct');
     return;
+  }
+}
+function releaseB(){
+  if (sim.side !== 'A') return;
+  G.bHeld = false;
+  if (G.phase === 'attack' && G.attackTeam === 0 && G.atkHeld){
+    G.atkHeld = false;
+    decidePlayerAttack('auto');   // direction held at release picks the technique
   }
 }
 window.addEventListener('keydown', function(e){
@@ -2137,7 +2277,7 @@ window.addEventListener('keyup', function(e){
   else if (k === 'ArrowDown' || k === 's' || k === 'S') keys.down = false;
   else if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
-  else if (k === 'k' || k === 'K'){ if (sim.side === 'B') hBtnBUp(); }
+  else if (k === 'k' || k === 'K'){ if (sim.side === 'B') hBtnBUp(); else releaseB(); }
 });
 /* virtual stick: floating origin — touch point becomes the centre,
    drag direction and tilt magnitude drive the controlled player */
@@ -2183,13 +2323,35 @@ stickZone.addEventListener('pointermove', function(e){
 });
 $('btnA').addEventListener('pointerdown', function(e){ e.preventDefault(); pressA(); });
 $('btnB').addEventListener('pointerdown', function(e){ e.preventDefault(); pressB(); });
-$('btnB').addEventListener('pointerup', function(){ if (sim.side === 'B') hBtnBUp(); });
-$('btnB').addEventListener('pointercancel', function(){ if (sim.side === 'B') hBtnBUp(); });
-$('btnB').addEventListener('pointerleave', function(){ if (sim.side === 'B') hBtnBUp(); });
+$('btnB').addEventListener('pointerup', function(){ if (sim.side === 'B') hBtnBUp(); else releaseB(); });
+$('btnB').addEventListener('pointercancel', function(){ if (sim.side === 'B') hBtnBUp(); else releaseB(); });
+$('btnB').addEventListener('pointerleave', function(){ if (sim.side === 'B') hBtnBUp(); else releaseB(); });
 
 /* ---------- per-frame game step ---------- */
 function movePlayers(dt){
-  var d = dirInput();
+  /* Row control (player team): the stick translates the active row as one
+     unit, formation preserved; the row's speed is the mean of its members'
+     spd traits. Members of the active row glide to their targets when the
+     stick is neutral, like everyone else. */
+  var row = activeRow();
+  G.rowNow = row;
+  var rowSet = null;
+  if (row && G.frozen[0] <= 0 && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss')){
+    var mi = moveInput();
+    if (Math.abs(mi.x) > 0.02 || Math.abs(mi.z) > 0.02){
+      G.rowPush = true;
+      rowSet = P(0).filter(function(p){ return p.role === row; });
+      var spdMul = 0;
+      rowSet.forEach(function(p){ spdMul += (p.mods && p.mods.spd) || 1; });
+      spdMul /= rowSet.length;
+      var dx = mi.x * 5.6 * spdMul * dt, dz = mi.z * 5.6 * spdMul * dt;
+      rowSet.forEach(function(p){   // clamp the shared delta so every member stays in court
+        if (dx > 0) dx = Math.min(dx, -0.35 - p.x); else if (dx < 0) dx = Math.max(dx, -8.9 - p.x);
+        if (dz > 0) dz = Math.min(dz, 4.4 - p.z); else if (dz < 0) dz = Math.max(dz, -4.4 - p.z);
+      });
+      rowSet.forEach(function(p){ p.x += dx; p.z += dz; p.tx = p.x; p.tz = p.z; });
+    } else G.rowPush = false;
+  } else G.rowPush = false;
   sim.playersA.forEach(function(p){
     if (p.jumpT > 0){
       p.jumpT -= dt;
@@ -2197,14 +2359,7 @@ function movePlayers(dt){
       p.y = Math.sin(u * Math.PI) * p.jumpH;
       if (p.jumpT <= 0) p.y = 0;
     }
-    if (p === G.ctrl && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss') && G.frozen[0] <= 0){
-      var sp = 5.6;
-      var mi = moveInput();
-      p.x = clamp(p.x + mi.x * sp * dt, p.team === 0 ? -8.9 : 0.35, p.team === 0 ? -0.35 : 8.9);
-      p.z = clamp(p.z + mi.z * sp * dt, -4.4, 4.4);
-      p.tx = p.x; p.tz = p.z;
-      return;
-    }
+    if (rowSet && p.team === 0 && p.role === row) return;   // driven by the row translation above
     var spd = p.team === 1 ? 4.3 * teamRank(1).speedMul : (teamAI(0) ? 4.3 : 4.0);
     if (p.mods && p.mods.spd) spd *= p.mods.spd;   // member trait: footwork
     if (p.team === G.frozenTeam) spd = 0;
@@ -2260,7 +2415,7 @@ function gameStep(dt){
     movePlayers(dt);
     if (G.phaseT <= 0){
       if (G.attackTeam === 1) decideCPUAttack();
-      else decidePlayerAttack('spike');
+      else { var heldA = G.atkHeld; G.atkHeld = false; decidePlayerAttack(heldA ? 'auto' : 'spike'); }
     }
     return;
   }
@@ -2297,8 +2452,18 @@ function gameStep(dt){
     }
     if (G.defPlan){
       var dp = G.defPlan.player;
-      if (f.elapsed > G.defPlan.delay && dp !== G.ctrl){
+      // a defender inside the player's active row is row-driven, not auto-moved
+      var dpRowDriven = dp.team === 0 && G.rowNow && dp.role === G.rowNow;
+      if (f.elapsed > G.defPlan.delay && !dpRowDriven){
         dp.tx = f.tx + G.defPlan.errX; dp.tz = f.tz + G.defPlan.errZ;
+      }
+    }
+    // holding B into an incoming attack/feint attempts the block at the net
+    if (f.team === 1 && (f.kind === 'attack' || f.kind === 'feint') && !f.blockTried && G.bHeld){
+      var ucb = f.sx / (f.sx - f.tx);
+      if (u >= ucb - 0.08){
+        attemptBlock(f, dirInput().z);
+        if (G.flight !== f){ movePlayers(dt); return; }
       }
     }
     if (G.blockPlan && u >= G.blockPlan.at){
@@ -2311,7 +2476,7 @@ function gameStep(dt){
   }
   movePlayers(dt);
 }
-var ctrlRing = null;
+
 /* ============================ GAME LAYER: Side B ice hockey (Phase 2) ============================
    GDD v1.1 §5: GK + 4 fielders (slots 0/2 defence-leaning, 1/3 attack-leaning),
    3 periods x 90 s, NO icing. Tie after P3 -> penalty-shot shootout -> no-GK
@@ -3165,12 +3330,6 @@ function frameStep(dt){
   if (G.state === 'title'){ return; }
   if (sim.side === 'B'){ hockeyStep(dt); return; }
   gameStep(dt);
-  if (ctrlRing){
-    if (G.ctrl && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss')){
-      ctrlRing.visible = mode === 'hd';
-      ctrlRing.position.set(G.ctrl.x, 0.025, G.ctrl.z);
-    } else ctrlRing.visible = false;
-  }
 }
 
 /* ============================ title screen / flow ============================ */
@@ -3507,7 +3666,6 @@ function backToTitle(){
   $('title').classList.remove('hidden');
   sim.side = S.side;
   if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
-  if (ctrlRing) ctrlRing.visible = false;
   rebuildChips(); setHud();
 }
 $('rematchBtn').addEventListener('click', function(){
@@ -3545,6 +3703,7 @@ window.__phase1 = {
   get state(){ return G.state; },
   get score(){ return G.score.slice(); },
   get side(){ return sim.side; },
+  get rowNow(){ return G.rowNow; },
   debugPoint: function(team){ if (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'point') scorePoint(team); },
   debugSetScore: function(a, b){ G.score = [a, b]; updateHud(); },
   debugStart: function(){ startMatch(true); },
@@ -3682,10 +3841,6 @@ loadSave();
 })();
 if (S.side === 'B'){ discAngle = 180; discEl.style.transform = 'rotateY(180deg)'; sim.side = 'B'; }
 initGL();
-ctrlRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32),
-  new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.95, side:THREE.DoubleSide, depthWrite:false}));
-ctrlRing.rotation.x = -Math.PI/2; ctrlRing.position.y = 0.025; ctrlRing.renderOrder = 4; ctrlRing.visible = false;
-if (groupA) groupA.add(ctrlRing);
 if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
 document.getElementById('sfxVal').textContent = S.sfx ? 'ON' : 'OFF';
 applyMode(S.mode, true);
