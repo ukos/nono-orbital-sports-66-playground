@@ -404,13 +404,26 @@ function makePlayerTexture(opts){
    0 idle / 1 run A / 2 run B / 3 jump / 4 serve / 5 receive / 6 toss / 7 spike / 8 block / 9 feint */
 var POSE = { idle:0, runA:1, runB:2, jump:3, serve:4, receive:5, toss:6, spike:7, block:8, feint:9 };
 var sheetTexByCode = {};
-function sheetUrl(code){
-  return code === 'JPN' ? 'assets/os66-volley-player-jpn.png'
-                        : 'assets/os66-volley-player-' + code.toLowerCase() + '.png';
+/* Per-country uniform kits (2026-12-24, user instruction): every country has
+   its own strongly coloured kit in both sports. When the two teams' primary
+   kits would be hard to tell apart, the listed country switches to its
+   alternate kit (the *-alt.png sheets). Pairs are per side. */
+var KIT_ALT = {
+  A: { POL: 'TUN', FRA: 'KOR' },
+  B: { CZE: 'JPN', FIN: 'JPN|CZE', SUI: 'CAN' }
+};
+function usesAltKit(side, code, other){
+  var m = KIT_ALT[side];
+  if (!m || !m[code]) return false;
+  return m[code].split('|').indexOf(other) >= 0;
 }
-function loadSheetTextures(code){
-  if (sheetTexByCode[code]) return sheetTexByCode[code];
-  var base = new THREE.TextureLoader().load(sheetUrl(code));
+function sheetUrl(code, alt){
+  return 'assets/os66-volley-player-' + code.toLowerCase() + (alt ? '-alt' : '') + '.png';
+}
+function loadSheetTextures(code, alt){
+  var key = code + (alt ? ':alt' : '');
+  if (sheetTexByCode[key]) return sheetTexByCode[key];
+  var base = new THREE.TextureLoader().load(sheetUrl(code, alt));
   base.magFilter = THREE.NearestFilter; base.minFilter = THREE.NearestFilter;
   function cellSet(flip){
     var cells = [];
@@ -426,7 +439,7 @@ function loadSheetTextures(code){
     return cells;
   }
   var entry = { base: base, cells: cellSet(false), cellsF: cellSet(true) };
-  sheetTexByCode[code] = entry;
+  sheetTexByCode[key] = entry;
   return entry;
 }
 function makeSheetActor(entry){
@@ -475,9 +488,10 @@ function poseForPlayer(p){
 }
 /* 8bit-mode images: the same official art, drawn pixelated into the 256x224 buffer */
 var img8ByCode = {};
-function loadImg8(code){
-  if (!img8ByCode[code]){ var im = new Image(); im.src = sheetUrl(code); img8ByCode[code] = im; }
-  return img8ByCode[code];
+function loadImg8(code, alt){
+  var key = code + (alt ? ':alt' : '');
+  if (!img8ByCode[key]){ var im = new Image(); im.src = sheetUrl(code, alt); img8ByCode[key] = im; }
+  return img8ByCode[key];
 }
 var teamImgs8 = [loadImg8('JPN'), loadImg8('KOR')];
 var ballImg8 = new Image(); ballImg8.src = 'assets/os66-volleyball.png';
@@ -497,14 +511,15 @@ var HPOSE = { idle:0, skateA:1, skateB:2, turn:3, pass:4, windup:5, shot:6, chec
 var HSCALE = 2 / 3;   /* Side B characters at 2/3 size: display scale and body-radius distances (body-type ratios tall/normal/large are applied on top) */
 var VSCALE = 2 / 3;   /* Side A characters at 2/3 size: display scale and body-radius distances (receive reach, block range, pickup range) */
 var hockeyTexByKey = {};
-function hockeySheetUrl(kind, code){
-  return kind === 'gk' ? 'assets/os66-hockey-gk-' + code.toLowerCase() + '.png'
-                       : 'assets/os66-hockey-player-' + kind + '-' + code.toLowerCase() + '.png';
+function hockeySheetUrl(kind, code, alt){
+  var suf = (alt ? '-alt' : '') + '.png';
+  return kind === 'gk' ? 'assets/os66-hockey-gk-' + code.toLowerCase() + suf
+                       : 'assets/os66-hockey-player-' + kind + '-' + code.toLowerCase() + suf;
 }
-function loadHockeyTextures(kind, code){
-  var key = kind + ':' + code;
+function loadHockeyTextures(kind, code, alt){
+  var key = kind + ':' + code + (alt ? ':alt' : '');
   if (hockeyTexByKey[key]) return hockeyTexByKey[key];
-  var base = new THREE.TextureLoader().load(hockeySheetUrl(kind, code));
+  var base = new THREE.TextureLoader().load(hockeySheetUrl(kind, code, alt));
   base.magFilter = THREE.NearestFilter; base.minFilter = THREE.NearestFilter;
   var cols = kind === 'gk' ? 4 : 5, rows = kind === 'gk' ? 1 : 2, n = kind === 'gk' ? 4 : 10;
   function cellSet(flip){
@@ -528,15 +543,16 @@ function hockeyKindOf(p){ return p.role === 'gk' ? 'gk' : (p.arch === 'large' ? 
 function setHockeyTextures(){
   if (!actorsB.length) return;
   var codes = [S.own, S.opp];
+  var alts = [usesAltKit('B', S.own, S.opp), usesAltKit('B', S.opp, S.own)];
   actorsB.forEach(function(e){
     var p = e.player;
-    e.sheet = loadHockeyTextures(hockeyKindOf(p), codes[p.team]);
+    e.sheet = loadHockeyTextures(hockeyKindOf(p), codes[p.team], alts[p.team]);
     e.pose = -1; e.flip = null;
     var sc = (p.role === 'gk' ? 1.06 : ((DATA.archetypes[p.arch] ? DATA.archetypes[p.arch].radius : 10) / 12)) * HSCALE;
     if (p.arch === 'tall') e.actor.grp.scale.set(sc, sc * (329 / 234), sc);   // tall sheet cells are 234x329: restore the cell aspect so the figure is not squashed
     else e.actor.grp.scale.set(sc, sc, sc);
   });
-  teamHockeyImgs8 = [loadHockeyImg8Set(S.own), loadHockeyImg8Set(S.opp)];
+  teamHockeyImgs8 = [loadHockeyImg8Set(S.own, alts[0]), loadHockeyImg8Set(S.opp, alts[1])];
 }
 function poseForHockey(p){
   if (p.role === 'gk'){
@@ -583,12 +599,12 @@ function updateActorsH(list, dt){
 }
 /* 8bit-mode hockey images (same official sheets, pixelated into the buffer) */
 var hockeyImg8ByKey = {};
-function loadHockeyImg8(kind, code){
-  var key = kind + ':' + code;
-  if (!hockeyImg8ByKey[key]){ var im = new Image(); im.src = hockeySheetUrl(kind, code); hockeyImg8ByKey[key] = im; }
+function loadHockeyImg8(kind, code, alt){
+  var key = kind + ':' + code + (alt ? ':alt' : '');
+  if (!hockeyImg8ByKey[key]){ var im = new Image(); im.src = hockeySheetUrl(kind, code, alt); hockeyImg8ByKey[key] = im; }
   return hockeyImg8ByKey[key];
 }
-function loadHockeyImg8Set(code){ return { m: loadHockeyImg8('m', code), s: loadHockeyImg8('s', code), gk: loadHockeyImg8('gk', code), tall: loadHockeyImg8('tall', code) }; }
+function loadHockeyImg8Set(code, alt){ return { m: loadHockeyImg8('m', code, alt), s: loadHockeyImg8('s', code, alt), gk: loadHockeyImg8('gk', code, alt), tall: loadHockeyImg8('tall', code, alt) }; }
 var teamHockeyImgs8 = [loadHockeyImg8Set('JPN'), loadHockeyImg8Set('CZE')];
 
 /* ============================ HD-2D renderer (Three.js) ============================ */
@@ -1184,7 +1200,7 @@ var DATA = {
   "notes": [
     "aiEnabled=false の国 (下位3カ国とJPN) は EMA/展開読みを使わず固定パターン。ranks の emaAlpha は aiEnabled=true の国にだけ、その国のランクに応じて適用する",
     "FRA/CAN のラダー上のランクは最強。EX はその完全版 (ranks の ex 重みを使う)",
-    "ユニフォーム基調色は本作6色へ寄せて調整した (アイボリー #F2EBE0、ティール #1F6E78、バーントオレンジ #D95B30、マスタード #E0A526)。ネイビー/レッド/クリムゾン/ブルーは識別色として維持"
+    "ユニフォームは国ごとの識別色 (primary=シャツ基調、accent=差し色)。両競技で同じ国は同じ色系統。色が近い対戦では KIT_ALT の国がセカンド色のオルタネートキットを使う"
   ],
   "ranks": [
     {
@@ -1255,8 +1271,8 @@ var DATA = {
     {
       "code": "JPN",
       "name": "日本",
-      "primary": "#F2EBE0",
-      "accent": "#D95B30",
+      "primary": "#F7F3E8",
+      "accent": "#D8262C",
       "style": "BALANCE / QUICK",
       "rank": "player",
       "aiEnabled": false
@@ -1264,8 +1280,8 @@ var DATA = {
     {
       "code": "KOR",
       "name": "韓国",
-      "primary": "#F2EBE0",
-      "accent": "#1D3557",
+      "primary": "#1D4FB8",
+      "accent": "#F7F3E8",
       "style": "DEFENSE / DIG",
       "rank": "weak",
       "aiEnabled": false
@@ -1273,8 +1289,8 @@ var DATA = {
     {
       "code": "TUN",
       "name": "チュニジア",
-      "primary": "#C1121F",
-      "accent": "#F2EBE0",
+      "primary": "#E03131",
+      "accent": "#F7F3E8",
       "style": "HIGH TOSS",
       "rank": "weak",
       "aiEnabled": false
@@ -1282,8 +1298,8 @@ var DATA = {
     {
       "code": "ITA",
       "name": "イタリア",
-      "primary": "#1F6E78",
-      "accent": "#F2EBE0",
+      "primary": "#45A5E8",
+      "accent": "#F7F3E8",
       "style": "ZONE / COURSE",
       "rank": "normal",
       "aiEnabled": false
@@ -1291,8 +1307,8 @@ var DATA = {
     {
       "code": "POL",
       "name": "ポーランド",
-      "primary": "#F2EBE0",
-      "accent": "#B51E2E",
+      "primary": "#C8102E",
+      "accent": "#F7F3E8",
       "style": "HIGH BLOCK",
       "rank": "strong",
       "aiEnabled": true
@@ -1300,8 +1316,8 @@ var DATA = {
     {
       "code": "USA",
       "name": "アメリカ",
-      "primary": "#1B2D4F",
-      "accent": "#D95B30",
+      "primary": "#1B2A5E",
+      "accent": "#D8262C",
       "style": "AERO SPIKE",
       "rank": "strong",
       "aiEnabled": true
@@ -1309,8 +1325,8 @@ var DATA = {
     {
       "code": "BRA",
       "name": "ブラジル",
-      "primary": "#E0A526",
-      "accent": "#1F6E78",
+      "primary": "#FFD21F",
+      "accent": "#1FA34A",
       "style": "FEINT & QUICK",
       "rank": "strongest",
       "aiEnabled": true
@@ -1318,8 +1334,8 @@ var DATA = {
     {
       "code": "FRA",
       "name": "フランス",
-      "primary": "#2B2A29",
-      "accent": "#F2EBE0",
+      "primary": "#2050C0",
+      "accent": "#D8262C",
       "style": "COUNTER / EX",
       "rank": "strongest",
       "aiEnabled": true
@@ -1329,8 +1345,8 @@ var DATA = {
     {
       "code": "JPN",
       "name": "日本",
-      "primary": "#F2EBE0",
-      "accent": "#D95B30",
+      "primary": "#F7F3E8",
+      "accent": "#D8262C",
       "style": "MOBILITY",
       "lineup": [
         "large",
@@ -1344,8 +1360,8 @@ var DATA = {
     {
       "code": "CZE",
       "name": "チェコ",
-      "primary": "#F2EBE0",
-      "accent": "#1D3557",
+      "primary": "#F7F3E8",
+      "accent": "#1B2A5E",
       "style": "TRICK PASS",
       "lineup": [
         "large",
@@ -1359,8 +1375,8 @@ var DATA = {
     {
       "code": "GER",
       "name": "ドイツ",
-      "primary": "#2B2A29",
-      "accent": "#E0A526",
+      "primary": "#262626",
+      "accent": "#F2B705",
       "style": "WALL / SLAP",
       "lineup": [
         "tall",
@@ -1374,8 +1390,8 @@ var DATA = {
     {
       "code": "SUI",
       "name": "スイス",
-      "primary": "#C1121F",
-      "accent": "#F2EBE0",
+      "primary": "#D8262C",
+      "accent": "#F7F3E8",
       "style": "COUNTER",
       "lineup": [
         "large",
@@ -1389,8 +1405,8 @@ var DATA = {
     {
       "code": "SWE",
       "name": "スウェーデン",
-      "primary": "#E0A526",
-      "accent": "#1E5FA6",
+      "primary": "#FFC81F",
+      "accent": "#2050C0",
       "style": "BANK & SPEED",
       "lineup": [
         "normal",
@@ -1404,8 +1420,8 @@ var DATA = {
     {
       "code": "FIN",
       "name": "フィンランド",
-      "primary": "#F2EBE0",
-      "accent": "#1F6E78",
+      "primary": "#F7F3E8",
+      "accent": "#2B6CE0",
       "style": "ZONE LOCK",
       "lineup": [
         "large",
@@ -1419,8 +1435,8 @@ var DATA = {
     {
       "code": "USA",
       "name": "アメリカ",
-      "primary": "#1B2D4F",
-      "accent": "#D95B30",
+      "primary": "#1B2A5E",
+      "accent": "#D8262C",
       "style": "BODY CHECK",
       "lineup": [
         "tall",
@@ -1434,8 +1450,8 @@ var DATA = {
     {
       "code": "CAN",
       "name": "カナダ",
-      "primary": "#B51E2E",
-      "accent": "#F2EBE0",
+      "primary": "#D8262C",
+      "accent": "#F7F3E8",
       "style": "POWER / EX",
       "lineup": [
         "tall",
@@ -3134,13 +3150,14 @@ function updateRecordLine(){
 function setTeamTextures(){
   if (!actorsA.length) return;
   var own = ownCountry(), opp = oppCountry();
-  var eOwn = loadSheetTextures(own.code), eOpp = loadSheetTextures(opp.code);
+  var ownAlt = usesAltKit('A', own.code, opp.code), oppAlt = usesAltKit('A', opp.code, own.code);
+  var eOwn = loadSheetTextures(own.code, ownAlt), eOpp = loadSheetTextures(opp.code, oppAlt);
   actorsA.forEach(function(e){
     e.sheet = e.player.team === 0 ? eOwn : eOpp;
     e.pose = -1;   // force pose refresh with the new sheet on the next frame
   });
   window.__teamColors8 = [own.primary, opp.primary];
-  teamImgs8 = [loadImg8(own.code), loadImg8(opp.code)];
+  teamImgs8 = [loadImg8(own.code, ownAlt), loadImg8(opp.code, oppAlt)];
 }
 function applyMode(m, silent){
   mode = (m === '8BIT') ? '8bit' : 'hd';
