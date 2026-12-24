@@ -1,10 +1,3523 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>ORBITAL SPORTS '66</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<script src="three.min.js"></script>
+<style>
+  :root{
+    --ivory:#F2EBE0; --teal:#1F6E78; --orange:#D95B30; --mustard:#E0A526;
+    --charcoal:#2B2A29; --chrome:#C8CFD2;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--charcoal);
+    font-family:"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN",sans-serif;color:var(--ivory)}
+  #app{display:flex;flex-direction:row;width:100%;height:100%}
+
+  /* ---------- stage ---------- */
+  #stageWrap{position:relative;flex:1;min-width:0;background:#10181a;overflow:hidden}
+  #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #fbWrap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000}
+  #fb{image-rendering:pixelated;image-rendering:crisp-edges;background:#000}
+  #stageWrap.mode8 #gl{display:none}
+  #stageWrap.mode8 #hud{display:none}
+  #stageWrap.mode8 #fbWrap{display:flex}
+  #scanFx{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:5;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.35) 0 2px,transparent 2px 5px)}
+  #scanFx.on{transition:opacity .6s ease;opacity:.55}
+
+  #hud{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;
+    background:rgba(43,42,41,.88);border:2px solid var(--chrome);border-radius:6px;
+    padding:5px 18px;font-weight:700;letter-spacing:.12em;font-size:15px;white-space:nowrap}
+  #hud .sideA{color:var(--mustard)} #hud .sideB{color:#9fd8de}
+  /* Phase 3: EX / GRAND FINAL crown flap (red + mustard) */
+  #hud.ex{background:rgba(122,10,18,.94);border-color:var(--mustard);color:var(--mustard)}
+  #hud.ex .sideA,#hud.ex .sideB{color:var(--mustard)}
+  .chip.exbtn{border-color:#C1121F;background:#571118;color:var(--mustard)}
+  .chip.exbtn.sel{background:#C1121F;color:#fff}
+  .chip.next{box-shadow:0 0 0 2px var(--mustard) inset}
+  #penaltyInfo{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:6;display:none;
+    background:rgba(31,110,120,.94);border:2px solid var(--chrome);border-radius:6px;
+    padding:4px 16px;font-weight:800;letter-spacing:.08em;font-size:13px;color:var(--ivory);white-space:nowrap}
+  #hud .scan{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;margin-left:10px;vertical-align:middle}
+  #hud .scan.on{background:#00c800;box-shadow:0 0 8px #00c800}
+
+  #perf{position:absolute;left:10px;bottom:10px;z-index:6;background:rgba(20,20,20,.82);
+    border:1px solid var(--chrome);border-radius:4px;padding:6px 10px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;color:#cfe8ea;white-space:pre}
+  #note{position:absolute;right:10px;bottom:10px;z-index:6;background:rgba(20,20,20,.7);
+    border-radius:4px;padding:4px 8px;font-size:11px;color:#ddd;letter-spacing:.05em}
+
+  /* ---------- console (right pane) ---------- */
+  #console{width:288px;flex:none;background:linear-gradient(180deg,#265d66,#17323a);
+    border-left:4px solid var(--charcoal);padding:14px 16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+  #console .logoRow{display:flex;gap:10px;align-items:center}
+  #console .logoRow img{width:64px;height:64px;border-radius:8px;border:2px solid var(--chrome);object-fit:cover}
+  #console h1{font-size:16px;letter-spacing:.06em;line-height:1.25}
+  #console h1 small{display:block;font-size:10px;color:var(--mustard);letter-spacing:.22em;margin-top:3px}
+  .discStage{perspective:700px;display:flex;justify-content:center;padding:6px 0 2px}
+  #disc{position:relative;width:168px;height:190px;transform-style:preserve-3d}
+  #disc.flipping{transition:transform .9s cubic-bezier(.45,.05,.35,1)}
+  /* disk card (FDS-style rectangular card; official art os66-disc-card-side-a/b.png) */
+  .face{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    overflow:hidden;background:#fff;text-align:center;
+    border:3px solid var(--chrome);box-shadow:0 8px 22px rgba(0,0,0,.45)}
+  .face.back{transform:rotateY(180deg)}
+  .face img.cardArt{width:100%;height:100%;object-fit:cover;display:block}
+  #sideLabel{text-align:center;font-weight:800;letter-spacing:.18em;font-size:14px}
+  #sideLabel span{color:var(--mustard)}
+  .btn{display:block;width:100%;height:52px;border-radius:8px;border:2px solid var(--charcoal);
+    background:var(--ivory);color:var(--charcoal);font-size:15px;font-weight:800;letter-spacing:.14em;cursor:pointer}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--orange);color:#fff}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn .val{color:var(--teal)}
+  #console .fine{font-size:10.5px;line-height:1.6;color:#bcd6d9;letter-spacing:.04em}
+
+  /* ---------- rotate overlay ---------- */
+  #rotate{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;gap:14px;
+    align-items:center;justify-content:center;background:var(--ivory);color:var(--charcoal);text-align:center;padding:24px}
+  #rotate .icon{font-size:44px;color:var(--teal)}
+  #rotate .big{font-size:22px;font-weight:900;letter-spacing:.2em}
+  #rotate .sub{font-size:13px;letter-spacing:.14em;color:#5a564f}
+  body.portrait #rotate{display:flex}
+  @media (max-width:760px){ #disc{width:132px;height:150px} }
+  @media (max-height:680px){ .paneL img.logoBig{width:min(228px,80%)} #disc{width:128px;height:145px} }
+
+  /* ---------- Phase 1: title screen (standard v1.1, landscape 2-pane) ---------- */
+  #title{position:fixed;inset:0;z-index:20;display:flex;background:linear-gradient(120deg,#265d66,#17323a 70%);padding:calc(env(safe-area-inset-top,0px) + 20px) 20px 20px}
+  #title.hidden{display:none}
+  .paneL{width:40%;flex:none;display:flex;flex-direction:column;align-items:center;gap:20px;padding-right:18px;border-right:2px solid rgba(200,207,210,.35);overflow:hidden}
+  .paneL img.logoBig{width:min(300px,86%);border-radius:12px;border:3px solid var(--chrome);box-shadow:0 10px 28px rgba(0,0,0,.45)}
+  .paneR{flex:1;min-width:0;overflow-y:auto;padding-left:20px;display:flex;flex-direction:column;gap:12px}
+  .paneR h2{font-size:13px;letter-spacing:.24em;color:var(--mustard);margin-top:4px}
+  /* left pane objects: all inner text centered (right pane stays left-aligned) */
+  .paneL{text-align:center}
+  .paneL .bigbtn{text-align:center}
+  .paneL .face{text-align:center}
+  #sideLabel{width:100%;text-align:center}
+  #flipBtn{margin-left:auto;margin-right:auto;text-align:center}
+  /* Button groups: uniform grid — every chip in a group shares the same
+     width and height and the column edges line up across rows. */
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .seg.c2{grid-template-columns:repeat(2,1fr)}
+  .seg.c1{grid-template-columns:1fr}
+  .chip{width:100%;min-width:0;height:48px;min-height:44px;padding:8px 12px;border-radius:8px;border:2px solid var(--charcoal);background:var(--ivory);color:var(--charcoal);
+    font-size:13px;font-weight:800;letter-spacing:.06em;cursor:pointer;display:flex;align-items:center;gap:7px;overflow:hidden;text-align:left}
+  .chip .dot{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.4);flex:none}
+  .chip small{font-weight:700;opacity:.65;font-size:10px;letter-spacing:.08em}
+  .chip.sel{background:var(--mustard);border-color:#fff;box-shadow:0 0 0 2px var(--orange) inset}
+  .chip:disabled{opacity:.4;cursor:default}
+  .bigbtn{display:block;width:100%;height:56px;border-radius:8px;border:2px solid var(--charcoal);background:var(--ivory);
+    color:var(--charcoal);font-size:16px;font-weight:800;letter-spacing:.14em;cursor:pointer;text-align:center}
+  .bigbtn.primary{background:var(--orange);color:#fff}
+  .bigbtn:active{transform:translateY(1px)}
+  #playBtn{height:56px;font-size:19px}
+  .rec{font-size:11.5px;line-height:1.7;color:#bcd6d9;letter-spacing:.04em}
+  #lineupRows{display:flex;flex-direction:column;gap:8px}
+  .luRow{display:grid;grid-template-columns:30px repeat(3,1fr);gap:8px;align-items:center}
+  .luRow .who{width:30px;font-weight:900;color:var(--mustard)}
+  /* ---------- match chrome ---------- */
+  body.inMatch #perf{display:none}
+  #matchUI{display:none}
+  body.inMatch #matchUI{display:block}
+  #msg{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:7;max-width:78%;
+    background:rgba(43,42,41,.9);border:2px solid var(--mustard);border-radius:8px;padding:7px 16px;
+    font-size:14px;font-weight:800;letter-spacing:.1em;color:var(--ivory);white-space:nowrap}
+  #msg:empty{display:none}
+  .lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;margin-left:10px;vertical-align:middle}
+  .lamp.on{background:#00c800;box-shadow:0 0 8px #00c800}
+  #readLamp.on{background:#F83800;box-shadow:0 0 8px #F83800}
+  .miniBtn{position:absolute;top:10px;z-index:8;width:104px;height:38px;padding:0 6px;border-radius:8px;border:2px solid var(--charcoal);
+    background:var(--ivory);color:var(--charcoal);font-weight:800;letter-spacing:.1em;cursor:pointer;font-size:12px;text-align:center}
+  #discBtn{left:10px} #pauseBtn{right:10px}
+  .touch{position:absolute;bottom:52px;z-index:8;display:flex;gap:10px}
+  #stickZone{left:12px;width:176px;height:176px;touch-action:none;display:block}
+  #stickBase{position:absolute;left:32px;top:32px;width:112px;height:112px;border-radius:50%;
+    border:2px solid rgba(200,207,210,.55);background:rgba(242,235,224,.08);opacity:.5;pointer-events:none}
+  #stickBase.on{opacity:1;background:rgba(242,235,224,.14)}
+  #stickKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;
+    border:2px solid var(--charcoal);background:rgba(242,235,224,.88);transform:translate(-50%,-50%)}
+  #abBtns{right:12px;align-items:flex-end}
+  .tbtn{width:52px;height:52px;border-radius:50%;border:2px solid var(--charcoal);background:rgba(242,235,224,.85);
+    color:var(--charcoal);font-weight:900;font-size:15px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+  .tbtn.big{width:64px;height:64px;font-size:19px}
+  .tbtn.a{background:rgba(217,91,48,.9);color:#fff}
+  .tbtn.b{background:rgba(31,110,120,.9);color:#fff}
+  .tbtn:active,.tbtn.held{filter:brightness(1.25)}
+  .ovl{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;gap:14px;align-items:center;justify-content:center;
+    background:rgba(23,40,46,.88);text-align:center;padding:24px}
+  .ovl.show{display:flex}
+  .ovl .big{font-size:30px;font-weight:900;letter-spacing:.18em;color:var(--mustard)}
+  .ovl .mid{font-size:16px;font-weight:800;letter-spacing:.1em;line-height:1.8}
+  .ovl .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .ovl .row .bigbtn{width:220px}
+  @media (max-width:760px){ .paneL{width:36%} .paneL img.logoBig{width:92%} }
+
+</style>
 </head>
 <body>
-<h1>ORBITAL SPORTS '66 — 準備中</h1>
+<div id="app">
+  <div id="stageWrap">
+    <canvas id="gl"></canvas>
+    <div id="fbWrap"><canvas id="fb" width="256" height="224"></canvas></div>
+    <div id="scanFx"></div>
+    <div id="hud"><span id="hudSide" class="sideA">SIDE A : VOLLEY</span><span style="opacity:.6"> ｜ </span><span id="hudInfo">JPN 0 — 0 KOR</span><span id="scanLamp" class="lamp"></span><span id="readLamp" class="lamp"></span></div>
+    <div id="penaltyInfo"></div>
+    <div id="perf">FPS -- / -- ms</div>
+    <div id="note">PHASE 3 — 世界戦ラダー／EX／GRAND FINAL／冷却室</div>
+  </div>
+
+  
+  <!-- ================= TITLE SCREEN (standard v1.1 / 2-pane) ================= -->
+  <div id="title">
+    <div class="paneL">
+      <img class="logoBig" src="orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
+      <div class="discStage">
+        <div id="disc">
+          <div class="face front"><img class="cardArt" src="assets/os66-disc-card-side-a.png" alt="SIDE A : VOLLEY"></div>
+          <div class="face back"><img class="cardArt" src="assets/os66-disc-card-side-b.png" alt="SIDE B : ICE HOCKEY"></div>
+        </div>
+      </div>
+      <div id="sideLabel">NOW PLAYING : <span id="sideNow">SIDE A</span></div>
+      <button class="bigbtn" id="flipBtn" style="width:230px">FLIP DISC</button>
+    </div>
+    <div class="paneR">
+      <button class="bigbtn" id="newBtn">はじめから</button>
+      <button class="bigbtn" id="contBtn" style="display:none">つづきから</button>
+
+      <h2>自チーム OWN TEAM</h2>
+      <div class="seg" id="ownChips"></div>
+
+      <h2>対戦国 OPPONENT</h2>
+      <div class="seg" id="oppChips"></div>
+
+      <div id="ladderBox">
+        <h2>世界戦ラダー WORLD LADDER</h2>
+        <div class="seg" id="ladderChips"></div>
+        <div class="seg c2" id="crownRow"></div>
+        <p class="rec" id="ladderInfo"></p>
+      </div>
+
+      <div id="settingsA">
+        <h2>リーグ速度 LEAGUE SPEED</h2>
+        <div class="seg c2" id="speedSeg"></div>
+        <h2>得点 POINTS</h2>
+        <div class="seg c2" id="pointsSeg"></div>
+      </div>
+
+      <div id="settingsB" style="display:none">
+        <h2>LINE UP（Side B）</h2>
+        <div id="lineupRows"></div>
+        <h2>冷却室 COOLING ROOM（Side B）</h2>
+        <div class="seg c1" id="coolingSeg"></div>
+      </div>
+
+      <h2>表示モード MODE ／ 効果音 SFX</h2>
+      <div class="seg c2">
+        <button class="chip" id="modeChip">MODE : <b id="modeVal">HD-2D</b></button>
+        <button class="chip" id="sfxChip">SFX : <b id="sfxVal">ON</b></button>
+      </div>
+
+      <button class="bigbtn primary" id="playBtn">▶ PLAY</button>
+      <p class="rec" id="recordLine">記録：まだありません</p>
+      <p class="rec">Phase 3：世界戦ラダーを勝ち上がり、両面のEX（王座戦）を制覇すると ORBITAL GRAND FINAL が解放されます。Side B には冷却室（チェック過多3回で10秒退場、設定でOFF可）があります。<br>
+      操作：移動＝方向キー／WASD または左下スティック（傾け具合で速さが変わります）。Side A：A＝Jキー（高・通常）、B＝Kキー（低・跳躍）。Side B：A＝パス（フェンス際はバンクパス）／選手切替、B＝長押しでチャージして離すとスラップショット、短押しはディーク（フェイント）、守備時はボディチェック。タッチボタンでも操作できます。</p>
+    </div>
+  </div>
+
+  <!-- ================= MATCH CHROME ================= -->
+  <div id="matchUI">
+    <button class="miniBtn" id="discBtn">DISC</button>
+    <button class="miniBtn" id="pauseBtn">❚❚ PAUSE</button>
+    <div id="msg"></div>
+    <div id="chargeBar" style="display:none;position:absolute;left:50%;bottom:52px;transform:translateX(-50%);z-index:7;width:210px;height:12px;border:2px solid var(--chrome);border-radius:6px;background:rgba(20,20,20,.75);overflow:hidden"><div id="chargeFill" style="height:100%;width:0%;background:var(--mustard)"></div></div>
+    <div class="touch" id="stickZone">
+      <div id="stickBase"><div id="stickKnob"></div></div>
+    </div>
+    <div class="touch" id="abBtns">
+      <button class="tbtn big b" id="btnB">B</button>
+      <button class="tbtn big a" id="btnA">A</button>
+    </div>
+  </div>
+
+  <div class="ovl" id="resultOv">
+    <div class="big" id="resultTitle">WIN</div>
+    <div class="mid" id="resultScore">JPN 7 — 3 KOR</div>
+    <div class="row">
+      <button class="bigbtn primary" id="gfNextBtn" style="display:none">次の面へ NEXT FACE</button>
+      <button class="bigbtn primary" id="rematchBtn">再戦 REMATCH</button>
+      <button class="bigbtn" id="toTitleBtn">メニューへ MENU</button>
+    </div>
+  </div>
+
+  <div class="ovl" id="prepOv">
+    <div class="big">SIDE B : ICE</div>
+    <div class="mid">Side B（アイスホッケー）の試合は Phase 2 で実装します。<br>リンクと選手の表示のみ確認できます。</div>
+    <div class="row">
+      <button class="bigbtn primary" id="prepFlipBtn" style="font-size:13px;letter-spacing:.06em">FLIP DISC（Side Aへ）</button>
+      <button class="bigbtn" id="prepTitleBtn">メニューへ MENU</button>
+    </div>
+  </div>
+
+  <div class="ovl" id="pauseOv">
+    <div class="big">PAUSE</div>
+    <div class="row">
+      <button class="bigbtn primary" id="resumeBtn">つづける RESUME</button>
+      <button class="bigbtn" id="pauseModeBtn">MODE 切替</button>
+      <button class="bigbtn" id="quitBtn">メニューへ MENU</button>
+    </div>
+  </div>
+
+  <div class="ovl" id="modalOv">
+    <div class="mid" id="modalText">記録を消して、はじめから始めますか？</div>
+    <div class="row">
+      <button class="bigbtn primary" id="modalOk">はい</button>
+      <button class="bigbtn" id="modalNg">やめる</button>
+    </div>
+  </div>
+
+</div>
+
+<div id="rotate">
+  <div class="icon">⟳</div>
+  <div class="big">ROTATE DEVICE</div>
+  <div class="sub">横向き画面専用 ／ LANDSCAPE ONLY<br>端末を横向きにすると再開します</div>
+</div>
+
+<script>
+'use strict';
+/* ================================================================
+   ORBITAL SPORTS '66 — Phase 1.1 (Phase 1 vertical slice + official sprite art)
+   - common sim (volley / hockey) shared by both renderers
+   - render-hd2d : Three.js, FOV 18, real shadows, billboard sprites
+                   with character-blending standards (tint / grounded
+                   feet + contact shadow / character-shaped shadow)
+   - render-8bit : Canvas 2D, 256x224 framebuffer, 20-colour palette
+   ================================================================ */
+
+/* ---------- 8bit palette (design plan v0.3 §8-2, 20 colours) ---------- */
+var PALETTE20 = [
+  '#F8F0DC','#007C80','#E45C10','#F8B800','#2B2A29','#B8B8B8',
+  '#F8D8A8','#D8F0F0','#FCFCFC','#787878',
+  '#FCD8A8','#0040A0','#A80020','#404040',
+  '#000000','#F83800','#00B800','#58D878',
+  '#1F6E78','#D95B30'
+];
+var C6 = { ivory:'#F2EBE0', teal:'#1F6E78', orange:'#D95B30', mustard:'#E0A526', charcoal:'#2B2A29', chrome:'#C8CFD2' };
+
+/* ============================ SIM (common) ============================ */
+var sim = {
+  side: 'A',            // 'A' volley / 'B' hockey
+  t: 0,
+  paused: false,
+  /* volley: ball flies A<->B over the net, period 3.6s per rally leg */
+  volley: { period: 3.6, from: {x:-5.4,z:1.4}, to: {x:5.2,z:-1.3}, apex: 3.4,
+            ball: {x:0,y:0,z:0}, land: {x:5.2,z:-1.3}, u: 0, dir: 1 },
+  /* hockey: puck glides and bounces inside the rink */
+  hockey: { puck: {x:0,z:0}, t: 0 },
+  playersA: [], playersB: []
+};
+(function initPlayers(){
+  // Side A: 6v6 (front 3 / back 3), teal = left, orange = right.
+  // Index within a team: 0 = front-centre (setter / blocker), 1 = back-centre
+  // (server), 2 = front attacker, 3 = front, 4 / 5 = back.
+  var baseA = [
+    {team:0, x:-1.7, z: 0.0, role:'front'}, {team:0, x:-5.2, z: 0.0, role:'back'}, {team:0, x:-1.7, z: 2.3, role:'front'},
+    {team:0, x:-1.7, z:-2.3, role:'front'}, {team:0, x:-4.9, z: 2.7, role:'back'}, {team:0, x:-4.9, z:-2.7, role:'back'},
+    {team:1, x: 1.7, z: 0.0, role:'front'}, {team:1, x: 5.2, z: 0.0, role:'back'}, {team:1, x: 1.7, z:-2.3, role:'front'},
+    {team:1, x: 1.7, z: 2.3, role:'front'}, {team:1, x: 4.9, z:-2.7, role:'back'}, {team:1, x: 4.9, z: 2.7, role:'back'}
+  ];
+  baseA.forEach(function(p){ sim.playersA.push({team:p.team, baseX:p.x, baseZ:p.z, x:p.x, z:p.z, y:0, role:p.role, phase:Math.random()*6.28}); });
+  // Side B: GK + 4 fielders (slots 0..3 = ①..④) per team — Phase 2
+  var baseB = [];
+  [0, 1].forEach(function(tm){
+    baseB.push({team:tm, role:'gk', slot:-1});
+    for (var s = 0; s < 4; s++) baseB.push({team:tm, role:'f', slot:s});
+  });
+  baseB.forEach(function(p){
+    sim.playersB.push({ team:p.team, role:p.role, slot:p.slot,
+      x:0, z:0, vx:0, vz:0, fx:(p.team === 0 ? 1 : -1), fz:0,
+      baseX:0, baseZ:0, y:0, arch:'normal', stun:0, checkT:0, checkCD:0,
+      shotT:0, passT:0, saveT:0, saveDir:1, phase:Math.random()*6.28 });
+  });
+})();
+
+function simStep(dt){
+  /* Phase 1: volley positions/ball are driven by the game layer (frameStep).
+     This step only keeps the Side B idle animation (puck glide) used on the
+     Side B preparation screen. */
+  if (sim.paused) return;
+  sim.t += dt;
+  var h = sim.hockey; h.t = sim.t;
+  h.puck.x = 7.4 * Math.sin(sim.t * 0.55);
+  h.puck.z = 3.6 * Math.sin(sim.t * 1.13 + 1.3);
+  sim.playersB.forEach(function(p){
+    if (p.role === 'gk'){ p.z += ((h.puck.z * 0.55) - p.z) * Math.min(1, dt*4); p.x = p.baseX; }
+    else {
+      var ox = [-2.6, 0.5, 2.8][p.slot % 3] * (p.team === 0 ? 1 : -1);
+      var oz = [-1.8, 1.9, 0.2][p.slot % 3];
+      var tx = Math.max(-8.4, Math.min(8.4, h.puck.x + ox));
+      var tz = Math.max(-4.2, Math.min(4.2, h.puck.z + oz));
+      p.x += (tx - p.x) * Math.min(1, dt*1.6);
+      p.z += (tz - p.z) * Math.min(1, dt*1.6);
+    }
+  });
+}
+
+/* ============================ sprites (provisional, canvas-generated) ============================ */
+function makePlayerTexture(opts){
+  var w = 24, h = 32, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  var g = cv.getContext('2d');
+  var skin = '#FCD8A8', jersey = opts.jersey, shorts = opts.shorts, dark = '#2B2A29';
+  function r(x,y,rw,rh,c){ g.fillStyle = c; g.fillRect(x,y,rw,rh); }
+  r(9,1,6,6,skin);                       // head
+  r(9,0,6,2,dark);                       // hair
+  r(7,7,10,8,jersey);                    // torso
+  r(4,8,3,6,jersey); r(17,8,3,6,jersey); // arms
+  r(4,13,3,3,skin); r(17,13,3,3,skin);   // hands
+  r(8,15,8,5,shorts);                    // shorts
+  if (opts.hockey){
+    r(6,20,3,9,opts.socks); r(15,20,3,9,opts.socks);   // legs with socks
+    r(5,29,5,2,dark); r(14,29,5,2,dark);               // skates
+    g.fillStyle = '#B08954'; g.fillRect(19,10,2,15);   // stick shaft
+    g.fillRect(17,24,4,2,'#2B2A29');                   // blade
+    r(8,0,8,3,opts.jersey);                             // helmet
+  } else {
+    r(7,20,3,8,skin); r(14,20,3,8,skin);   // legs
+    r(6,28,5,3,'#FCFCFC'); r(13,28,5,3,'#FCFCFC'); // shoes
+    r(6,27,5,1,dark); r(13,27,5,1,dark);
+  }
+  var tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+
+
+/* ============================ official sprite sheets (Phase 1.1) ============================ */
+/* Sheet: 1170x468, 5 cols x 2 rows of 234px cells. Pose order (left-to-right, top row first):
+   0 idle / 1 run A / 2 run B / 3 jump / 4 serve / 5 receive / 6 toss / 7 spike / 8 block / 9 feint */
+var POSE = { idle:0, runA:1, runB:2, jump:3, serve:4, receive:5, toss:6, spike:7, block:8, feint:9 };
+var sheetTexByCode = {};
+function sheetUrl(code){
+  return code === 'JPN' ? 'assets/os66-volley-player-jpn.png'
+                        : 'assets/os66-volley-player-' + code.toLowerCase() + '.png';
+}
+function loadSheetTextures(code){
+  if (sheetTexByCode[code]) return sheetTexByCode[code];
+  var base = new THREE.TextureLoader().load(sheetUrl(code));
+  base.magFilter = THREE.NearestFilter; base.minFilter = THREE.NearestFilter;
+  function cellSet(flip){
+    var cells = [];
+    for (var i = 0; i < 10; i++){
+      var col = i % 5, row = (i / 5) | 0;
+      var tx = base.clone();
+      tx.wrapS = THREE.RepeatWrapping;
+      tx.repeat.set(flip ? -0.2 : 0.2, 0.5);
+      tx.offset.set(flip ? (col + 1) * 0.2 : col * 0.2, row === 0 ? 0.5 : 0.0);
+      tx.needsUpdate = true;
+      cells.push(tx);
+    }
+    return cells;
+  }
+  var entry = { base: base, cells: cellSet(false), cellsF: cellSet(true) };
+  sheetTexByCode[code] = entry;
+  return entry;
+}
+function makeSheetActor(entry){
+  var grp = new THREE.Group();
+  var tex = entry.cells[0];
+  var mat = new THREE.MeshBasicMaterial({map:tex, transparent:true, alphaTest:0.4, side:THREE.DoubleSide});
+  groundFeet(mat);
+  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.31, 2.31), mat);
+  mesh.position.y = 1.09;
+  grp.add(mesh);
+  // character-shaped shadow (blending standard 3)
+  var smat = new THREE.MeshBasicMaterial({color:0x1a1c1c, alphaMap:tex, transparent:true, opacity:0.34, depthWrite:false});
+  var smesh = new THREE.Mesh(new THREE.PlaneGeometry(2.31, 2.31), smat);
+  smesh.rotation.x = -Math.PI/2; smesh.rotation.z = 0.5;
+  smesh.position.set(0.30, 0.02, 0.26); smesh.scale.set(1, 1.25, 1); smesh.renderOrder = 1;
+  grp.add(smesh);
+  var c1 = contactShadow(0.34, 0.55); c1.position.y = 0.015;
+  var c2 = contactShadow(0.62, 0.28); c2.position.y = 0.010;
+  grp.add(c1); grp.add(c2);
+  return {grp:grp, mesh:mesh, smesh:smesh, contacts:[c1,c2], mat:mat, baseY:1.09};
+}
+function poseForPlayer(p){
+  if ((G.state === 'serve_wait' || G.state === 'serve_toss') && p === P(G.serveTeam)[1]) return POSE.serve;
+  var f = G.flight;
+  if ((p.y || 0) > 0.06){
+    if (G.phase === 'attack'){
+      if (G.attackTeam === p.team && p === P(p.team)[2]) return POSE.spike;
+      if (G.attackTeam !== p.team && p === P(p.team)[0]) return POSE.block;
+    }
+    if (f && f.kind === 'attack' && f.team !== p.team && p === P(p.team)[0]) return POSE.block;
+    return POSE.jump;
+  }
+  if (f){
+    if (f.kind === 'toss' && p === P(f.team)[0] && f.t < 0.75) return POSE.toss;
+    if (f.kind === 'feint' && f.team === p.team && p === P(p.team)[2] && f.t < 0.35) return POSE.feint;
+    if (f.kind === 'attack' && f.team === p.team && p === P(p.team)[2] && f.t < 0.3) return POSE.spike;
+    if ((f.kind === 'serve' || f.kind === 'attack' || f.kind === 'feint' || f.kind === 'lob') && f.team !== p.team && f.t > 0.5 &&
+        G.defPlan && G.defPlan.team === p.team && G.defPlan.player === p) return POSE.receive;
+  }
+  var dx = (p.tx !== undefined ? p.tx : p.baseX) - p.x, dz = (p.tz !== undefined ? p.tz : p.baseZ) - p.z;
+  var moving = Math.sqrt(dx*dx + dz*dz) > 0.22 ||
+    (p === G.ctrl && (keys.up || keys.down || keys.left || keys.right || stick.mag > 0.2) &&
+     (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss'));
+  if (moving) return (Math.floor(performance.now() / 120 + p.phase * 2) % 2 === 0) ? POSE.runA : POSE.runB;
+  return POSE.idle;
+}
+/* 8bit-mode images: the same official art, drawn pixelated into the 256x224 buffer */
+var img8ByCode = {};
+function loadImg8(code){
+  if (!img8ByCode[code]){ var im = new Image(); im.src = sheetUrl(code); img8ByCode[code] = im; }
+  return img8ByCode[code];
+}
+var teamImgs8 = [loadImg8('JPN'), loadImg8('KOR')];
+var ballImg8 = new Image(); ballImg8.src = 'assets/os66-volleyball.png';
+var venueImg8 = new Image(); venueImg8.src = 'assets/os66-venue-full.png';
+
+/* ============================ hockey sprite sheets (Phase 2) ============================ */
+/* Fielder sheets: 1170x468, 5 cols x 2 rows of 234px cells.
+   Poses: 0 idle / 1 skate A / 2 skate B / 3 turn / 4 pass / 5 slap windup /
+          6 slap follow-through / 7 body check / 8 fallen / 9 celebrate
+   GK sheet: 1170x292, 4 cells of 292px in a row.
+   Poses: 0 stance / 1 save left / 2 save right / 3 cover (puck held)
+   Body types (2026-12-24): normal = the old S sheet, large = the old M sheet,
+   GK unchanged. Tall has its own sheet (1170x658, cells 234x329, delivered
+   2026-12-24); it is displayed with its cell aspect restored (see
+   setHockeyTextures) so the figure keeps its natural tall proportions. */
+var HPOSE = { idle:0, skateA:1, skateB:2, turn:3, pass:4, windup:5, shot:6, check:7, fallen:8, celebrate:9 };
+var HSCALE = 2 / 3;   /* Side B characters at 2/3 size: display scale and body-radius distances (body-type ratios tall/normal/large are applied on top) */
+var VSCALE = 2 / 3;   /* Side A characters at 2/3 size: display scale and body-radius distances (receive reach, block range, pickup range) */
+var hockeyTexByKey = {};
+function hockeySheetUrl(kind, code){
+  return kind === 'gk' ? 'assets/os66-hockey-gk-' + code.toLowerCase() + '.png'
+                       : 'assets/os66-hockey-player-' + kind + '-' + code.toLowerCase() + '.png';
+}
+function loadHockeyTextures(kind, code){
+  var key = kind + ':' + code;
+  if (hockeyTexByKey[key]) return hockeyTexByKey[key];
+  var base = new THREE.TextureLoader().load(hockeySheetUrl(kind, code));
+  base.magFilter = THREE.NearestFilter; base.minFilter = THREE.NearestFilter;
+  var cols = kind === 'gk' ? 4 : 5, rows = kind === 'gk' ? 1 : 2, n = kind === 'gk' ? 4 : 10;
+  function cellSet(flip){
+    var cells = [];
+    for (var i = 0; i < n; i++){
+      var col = i % cols, row = (i / cols) | 0;
+      var tx = base.clone();
+      tx.wrapS = THREE.RepeatWrapping;
+      tx.repeat.set(flip ? -1 / cols : 1 / cols, 1 / rows);
+      tx.offset.set(flip ? (col + 1) / cols : col / cols, rows === 1 ? 0 : (row === 0 ? 0.5 : 0.0));
+      tx.needsUpdate = true;
+      cells.push(tx);
+    }
+    return cells;
+  }
+  var entry = { base: base, cells: cellSet(false), cellsF: cellSet(true) };
+  hockeyTexByKey[key] = entry;
+  return entry;
+}
+function hockeyKindOf(p){ return p.role === 'gk' ? 'gk' : (p.arch === 'large' ? 'm' : (p.arch === 'tall' ? 'tall' : 's')); }   // large = old M sheet, normal = old S sheet, tall = its own sheet
+function setHockeyTextures(){
+  if (!actorsB.length) return;
+  var codes = [S.own, S.opp];
+  actorsB.forEach(function(e){
+    var p = e.player;
+    e.sheet = loadHockeyTextures(hockeyKindOf(p), codes[p.team]);
+    e.pose = -1; e.flip = null;
+    var sc = (p.role === 'gk' ? 1.06 : ((DATA.archetypes[p.arch] ? DATA.archetypes[p.arch].radius : 10) / 12)) * HSCALE;
+    if (p.arch === 'tall') e.actor.grp.scale.set(sc, sc * (329 / 234), sc);   // tall sheet cells are 234x329: restore the cell aspect so the figure is not squashed
+    else e.actor.grp.scale.set(sc, sc, sc);
+  });
+  teamHockeyImgs8 = [loadHockeyImg8Set(S.own), loadHockeyImg8Set(S.opp)];
+}
+function poseForHockey(p){
+  if (p.role === 'gk'){
+    if (p.saveT > 0) return p.saveDir < 0 ? 1 : 2;
+    if (H.puck.owner === p) return 3;
+    return 0;
+  }
+  if (p.stun > 0) return HPOSE.fallen;
+  if (H.goalCelebT > 0 && p.team === H.lastScorer) return HPOSE.celebrate;
+  if (H.charging && H.chargePlayer === p && H.charge > 0.3) return HPOSE.windup;
+  if (p.shotT > 0) return HPOSE.shot;
+  if (p.passT > 0) return HPOSE.pass;
+  if (p.checkT > 0) return HPOSE.check;
+  var sp = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
+  if (sp > 1.0){
+    var va = Math.atan2(p.vx, p.vz), fa = Math.atan2(p.fx, p.fz);
+    var da = Math.abs(((va - fa + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (da > 2.3 && sp > 3.0) return HPOSE.turn;
+    return (Math.floor(performance.now() / 150 + p.phase * 2) % 2 === 0) ? HPOSE.skateA : HPOSE.skateB;
+  }
+  return HPOSE.idle;
+}
+function updateActorsH(list, dt){
+  var target = tintFor(sunLight, hemiLight, 0.30);       // blending standard 1 (same as Side A)
+  if (!_tint) _tint = target.clone();
+  _tint.lerp(target, Math.min(1, dt * 3));
+  list.forEach(function(e){
+    var p = e.player, a = e.actor;
+    a.grp.position.set(p.x, 0, p.z);
+    a.mesh.position.y = (a.baseY !== undefined ? a.baseY : 0.9);
+    if (e.sheet){
+      var pose = poseForHockey(p);
+      var flip = p.fx < 0;
+      if (e.pose !== pose || e.flip !== flip){
+        e.pose = pose; e.flip = flip;
+        var cellTex = (flip ? e.sheet.cellsF : e.sheet.cells)[pose];
+        a.mat.map = cellTex; a.mat.needsUpdate = true;
+        a.smesh.material.alphaMap = cellTex; a.smesh.material.needsUpdate = true;
+      }
+    }
+    a.mat.color.copy(_tint);
+    a.mesh.rotation.y = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
+  });
+}
+/* 8bit-mode hockey images (same official sheets, pixelated into the buffer) */
+var hockeyImg8ByKey = {};
+function loadHockeyImg8(kind, code){
+  var key = kind + ':' + code;
+  if (!hockeyImg8ByKey[key]){ var im = new Image(); im.src = hockeySheetUrl(kind, code); hockeyImg8ByKey[key] = im; }
+  return hockeyImg8ByKey[key];
+}
+function loadHockeyImg8Set(code){ return { m: loadHockeyImg8('m', code), s: loadHockeyImg8('s', code), gk: loadHockeyImg8('gk', code), tall: loadHockeyImg8('tall', code) }; }
+var teamHockeyImgs8 = [loadHockeyImg8Set('JPN'), loadHockeyImg8Set('CZE')];
+
+/* ============================ HD-2D renderer (Three.js) ============================ */
+var renderer, scene, camera, sunLight, hemiLight;
+var groupA, groupB, ballMesh, ballShadow, landRing, puckMesh, puckShadow, ctrlRingB, readRingB;
+var actorsA = [], actorsB = [];   // {mesh, shadowMesh, contact[], player}
+var camPos = new THREE.Vector3(0, 25, 35);
+/* Side A match camera = quarter view (user direction 2026-12-24): the
+   straight side view swung CAM_YAW_A (10 deg; user compared 5/10/20 deg
+   renders and fixed it at 10) toward +x — slightly right — so the court
+   is seen diagonally and both faces of the net show. FOV stays 18
+   (telephoto). Side B keeps the straight side view (camPos); the drone
+   orbit is unchanged. */
+var CAM_YAW_A = 10 * Math.PI / 180;
+var camPosA = new THREE.Vector3(35 * Math.sin(CAM_YAW_A), 25, 35 * Math.cos(CAM_YAW_A));
+function matchCamPos(){ return sim.side === 'A' ? camPosA : camPos; }
+
+function tintFor(sun, hemi, floor){
+  floor = (floor === undefined) ? 0.30 : floor;
+  var E = [0,1,2].map(function(i){
+    var k = 'rgb'[i];
+    return hemi.color[k]*hemi.intensity*0.55 + hemi.groundColor[k]*hemi.intensity*0.45 + sun.color[k]*sun.intensity*0.42;
+  });
+  var Y = 0.3*E[0] + 0.59*E[1] + 0.11*E[2] + 1e-4;
+  var b = Math.min(1.0, floor + 0.70 * Y / (Y + 1.25));
+  function hue(v){ return 0.42 + 0.58 * Math.min(1.7, v / Y); }
+  return new THREE.Color(b*hue(E[0]), b*hue(E[1]), b*hue(E[2]));
+}
+function groundFeet(mat){  // blending standard 2: darken toward the feet
+  mat.onBeforeCompile = function(sh){
+    sh.vertexShader = 'varying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvH = position.y;');
+    sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.70, 1.0, smoothstep(0.0, 0.45, vH));');
+  };
+  mat.customProgramCacheKey = function(){ return 'groundFeet'; };
+}
+function contactShadow(w, opacity){
+  var m = new THREE.Mesh(new THREE.CircleGeometry(w, 20),
+    new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:opacity, depthWrite:false}));
+  m.rotation.x = -Math.PI/2; m.renderOrder = 2; return m;
+}
+function makeActor(tex, scale){
+  var grp = new THREE.Group();
+  var mat = new THREE.MeshBasicMaterial({map:tex, transparent:true, alphaTest:0.4, side:THREE.DoubleSide});
+  groundFeet(mat);
+  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.35*scale, 1.8*scale), mat);
+  mesh.position.y = 0.9*scale; mesh.castShadow = false;
+  grp.add(mesh);
+  // character-shaped shadow (blending standard 3): flattened dark copy, skewed away from the sun
+  var smat = new THREE.MeshBasicMaterial({color:0x1a1c1c, alphaMap:tex, transparent:true, opacity:0.34, depthWrite:false});
+  var smesh = new THREE.Mesh(new THREE.PlaneGeometry(1.35*scale, 1.8*scale), smat);
+  smesh.rotation.x = -Math.PI/2; smesh.rotation.z = 0.5;
+  smesh.position.set(0.30, 0.02, 0.26); smesh.scale.set(1, 1.25, 1); smesh.renderOrder = 1;
+  grp.add(smesh);
+  // contact shadow: dense core + wide halo (blending standard 2)
+  var c1 = contactShadow(0.34*scale, 0.55); c1.position.y = 0.015;
+  var c2 = contactShadow(0.62*scale, 0.28); c2.position.y = 0.010;
+  grp.add(c1); grp.add(c2);
+  return {grp:grp, mesh:mesh, smesh:smesh, contacts:[c1,c2], mat:mat};
+}
+function terrazzoTexture(){
+  var cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  var g = cv.getContext('2d');
+  g.fillStyle = C6.ivory; g.fillRect(0,0,512,512);
+  var cols = ['#d8cdb6','#1F6E78','#D95B30','#E0A526','#b9ac93'];
+  for (var i=0;i<2600;i++){
+    g.fillStyle = cols[(Math.random()*cols.length)|0];
+    g.globalAlpha = 0.05 + Math.random()*0.12;
+    g.fillRect(Math.random()*512, Math.random()*512, 1+Math.random()*3, 1+Math.random()*3);
+  }
+  var tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3,2);
+  return tex;
+}
+function netTexture(){
+  var cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  var g = cv.getContext('2d');
+  g.clearRect(0,0,256,128); g.strokeStyle = 'rgba(43,42,41,1.0)'; g.lineWidth = 2.5;
+  for (var x=0;x<=256;x+=8){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,128); g.stroke(); }
+  for (var y=0;y<=128;y+=8){ g.beginPath(); g.moveTo(0,y); g.lineTo(256,y); g.stroke(); }
+  var tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+/* Side A net (formal net, 2026-12-24): top edge height NET_TOP. The net is
+   strung FLAT and taut between the posts at z = +/-3.1, x = 0 — no billow,
+   no sag: the mesh is a single straight plane and the white top tape is a
+   horizontal straight line (user direction 2026-12-24: pin-straight, full
+   tension). The same NET_TOP is the height a crossing ball must clear in
+   the game logic (net fault). */
+var NET_TOP = 2.4;
+/* Ball size (2026-12-24, user direction — the ball was far too big):
+   diameter ~1/3 of the visible player height. Player sprite = 2.31 plane x
+   0.726 visible fraction x VSCALE (2/3) = ~1.12 world units, so
+   BALL_D = 0.37 (was 0.88 = ~0.79 of player height). */
+var BALL_D = 0.37;
+function iceTexture(){
+  var cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  var g = cv.getContext('2d');
+  g.fillStyle = '#D8F0F0'; g.fillRect(0,0,512,512);
+  for (var i=0;i<380;i++){
+    g.strokeStyle = 'rgba(255,255,255,'+(0.12+Math.random()*0.25)+')';
+    g.lineWidth = 1; g.beginPath();
+    var x = Math.random()*512, y = Math.random()*512;
+    g.moveTo(x,y); g.lineTo(x + (Math.random()*60-30), y + (Math.random()*8-4)); g.stroke();
+  }
+  var tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3,2);
+  return tex;
+}
+function line(w, l, color, x, z, parent){
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, l),
+    new THREE.MeshStandardMaterial({color:color, roughness:0.8}));
+  m.position.set(x, 0.011, z); m.receiveShadow = true; parent.add(m); return m;
+}
+
+function buildArena(){
+  var grp = new THREE.Group();
+  var disc = new THREE.Mesh(new THREE.CircleGeometry(23, 48),
+    new THREE.MeshStandardMaterial({color:0x223f47, roughness:1}));
+  disc.rotation.x = -Math.PI/2; disc.position.y = -0.05; disc.receiveShadow = true; grp.add(disc);
+  // seating ring: striped rows on an open cylinder
+  var cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  var g = cv.getContext('2d');
+  for (var row = 0; row < 8; row++){
+    g.fillStyle = row % 2 ? '#2b5a66' : '#35707d'; g.fillRect(0, row*8, 256, 8);
+    g.fillStyle = 'rgba(242,235,224,0.5)';
+    for (var s = 0; s < 40; s++) g.fillRect((Math.random()*256)|0, row*8 + 2, 2, 2);
+  }
+  var seatTex = new THREE.CanvasTexture(cv);
+  seatTex.wrapS = THREE.RepeatWrapping; seatTex.repeat.set(6, 1);
+  var seats = new THREE.Mesh(new THREE.CylinderGeometry(19.5, 21, 3.4, 48, 1, true),
+    new THREE.MeshStandardMaterial({map:seatTex, side:THREE.DoubleSide, roughness:1}));
+  seats.position.y = 1.7; grp.add(seats);
+  // starburst lamps around the bowl
+  for (var i = 0; i < 8; i++){
+    var a = i / 8 * Math.PI * 2;
+    var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10),
+      new THREE.MeshStandardMaterial({color:0xE0A526, emissive:0xE0A526, emissiveIntensity:1.0}));
+    lamp.position.set(Math.cos(a) * 17.5, 6.4, Math.sin(a) * 17.5); grp.add(lamp);
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6),
+      new THREE.MeshStandardMaterial({color:0xC8CFD2, roughness:0.4, metalness:0.6}));
+    pole.position.set(Math.cos(a) * 17.5, 4.6, Math.sin(a) * 17.5); grp.add(pole);
+  }
+  return grp;
+}
+function buildVolley(){
+  var grp = new THREE.Group();
+  var courtTex = new THREE.TextureLoader().load('assets/os66-tex-court.png');
+  courtTex.wrapS = courtTex.wrapT = THREE.RepeatWrapping; courtTex.repeat.set(3, 2);
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(19, 11),
+    new THREE.MeshStandardMaterial({map:courtTex, color:0xffffff, roughness:0.9}));
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; grp.add(floor);
+  // teal court lines
+  line(18, 0.18, 0x1F6E78, 0, -4.6, grp); line(18, 0.18, 0x1F6E78, 0, 4.6, grp);
+  line(0.18, 9.2, 0x1F6E78, -9, 0, grp);  line(0.18, 9.2, 0x1F6E78, 9, 0, grp);
+  line(0.14, 9.2, 0x1F6E78, -3, 0, grp);  line(0.14, 9.2, 0x1F6E78, 3, 0, grp);
+  // back wall with starburst lamps
+  var wall = new THREE.Mesh(new THREE.BoxGeometry(21, 4.4, 0.4),
+    new THREE.MeshStandardMaterial({color:0x24525c, roughness:0.95}));
+  wall.position.set(0, 2.2, -6.8); wall.receiveShadow = true; grp.add(wall);
+  for (var i=-1;i<=1;i++){
+    var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.MeshStandardMaterial({color:0xE0A526, emissive:0xE0A526, emissiveIntensity:0.9}));
+    lamp.position.set(i*6, 3.9, -6.5); grp.add(lamp);
+  }
+  // net: posts at both ends + mesh strung flat and taut between them +
+  // white top tape. The mesh / tape are single flat planes at x = 0 spanning
+  // z (rotated plane, no vertex displacement) — dead straight, no sag.
+  var postMat = new THREE.MeshStandardMaterial({color:0x2B2A29, roughness:0.6});
+  [-3.1, 3.1].forEach(function(z){
+    var post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 10), postMat);
+    post.position.set(0, 1.3, z); post.castShadow = true; grp.add(post);
+  });
+  function netSurfaceMesh(height, yCentre, material){
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(6.2, height), material);
+    m.rotation.y = Math.PI / 2;   // local X becomes world Z: flat plane at x = 0
+    m.position.y = yCentre;
+    return m;
+  }
+  var netTexV = netTexture(); netTexV.repeat.set(3, 1);
+  grp.add(netSurfaceMesh(NET_TOP - 1.32, (NET_TOP + 1.32) / 2,
+    new THREE.MeshBasicMaterial({map:netTexV, transparent:true, side:THREE.DoubleSide, alphaTest:0.05})));
+  grp.add(netSurfaceMesh(0.13, NET_TOP + 0.035,
+    new THREE.MeshBasicMaterial({color:0xF2EBE0, side:THREE.DoubleSide})));   // white top tape
+  // ball + floor shadow + landing ring
+  var ballTex = new THREE.TextureLoader().load('assets/os66-volleyball.png');
+  ballMesh = new THREE.Mesh(new THREE.PlaneGeometry(BALL_D, BALL_D),
+    new THREE.MeshBasicMaterial({map:ballTex, transparent:true, alphaTest:0.35, side:THREE.DoubleSide}));
+  grp.add(ballMesh);
+  ballShadow = contactShadow(0.19, 0.5); grp.add(ballShadow);   // shadow radius follows BALL_D
+  landRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 40),
+    new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false}));
+  landRing.rotation.x = -Math.PI/2; landRing.position.y = 0.02; landRing.renderOrder = 3; grp.add(landRing);
+  // players
+  var sheetJPN = loadSheetTextures('JPN'), sheetKOR = loadSheetTextures('KOR');
+  sim.playersA.forEach(function(p){
+    var entry = p.team === 0 ? sheetJPN : sheetKOR;
+    var a = makeSheetActor(entry);
+    a.grp.scale.set(VSCALE, VSCALE, VSCALE);   // Side A characters at 2/3 size
+    grp.add(a.grp); actorsA.push({actor:a, player:p, sheet:entry, pose:-1});
+  });
+  return grp;
+}
+
+function buildHockey(){
+  var grp = new THREE.Group();
+  var iceTexF = new THREE.TextureLoader().load('assets/os66-tex-ice.png');
+  iceTexF.wrapS = iceTexF.wrapT = THREE.RepeatWrapping; iceTexF.repeat.set(3, 2);
+  var ice = new THREE.Mesh(new THREE.PlaneGeometry(19.5, 11),
+    new THREE.MeshStandardMaterial({map:iceTexF, roughness:0.55, metalness:0.02}));
+  ice.rotation.x = -Math.PI/2; ice.receiveShadow = true; grp.add(ice);
+  line(19, 0.16, 0xD95B30, 0, 0, grp);                       // centre line (orange)
+  line(0.16, 10.6, 0x1F6E78, -3.4, 0, grp); line(0.16, 10.6, 0x1F6E78, 3.4, 0, grp);
+  var circ = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.28, 36),
+    new THREE.MeshBasicMaterial({color:0x1F6E78, side:THREE.DoubleSide}));
+  circ.rotation.x = -Math.PI/2; circ.position.y = 0.012; grp.add(circ);
+  // boards: official board texture (teal panels + chrome rail in the art)
+  function boardMat(rx){
+    var bt = new THREE.TextureLoader().load('assets/os66-tex-board.png');
+    bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.repeat.set(rx, 1);
+    return new THREE.MeshStandardMaterial({map:bt, roughness:0.7});
+  }
+  function board(w, l, x, z, rx){
+    var b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, l), boardMat(rx));
+    b.position.set(x, 0.52, z); b.castShadow = true; b.receiveShadow = true; grp.add(b);
+  }
+  board(20, 0.25, 0, -5.6, 6); board(20, 0.25, 0, 5.6, 6);
+  board(0.25, 11, -9.9, 0, 4); board(0.25, 11, 9.9, 0, 4);
+  // goals + rotating goal lamps
+  [-8.7, 8.7].forEach(function(x){
+    var gframe = new THREE.Group();
+    var fm = new THREE.MeshStandardMaterial({color:0xD95B30, roughness:0.5});
+    var top = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 2.3), fm); top.position.y = 1.25; gframe.add(top);
+    [-1.15, 1.15].forEach(function(z){
+      var post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.25, 0.12), fm);
+      post.position.set(0, 0.62, z); post.castShadow = true; gframe.add(post);
+    });
+    var gnet = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.25),
+      new THREE.MeshBasicMaterial({map:netTexture(), transparent:true, side:THREE.DoubleSide, alphaTest:0.05}));
+    gnet.rotation.y = Math.PI/2; gnet.position.set(x < 0 ? -0.55 : 0.55, 0.62, 0); gframe.add(gnet);
+    var lampBase = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10),
+      new THREE.MeshStandardMaterial({color:0xF83800, emissive:0xF83800, emissiveIntensity:1.2}));
+    lampBase.position.set(0, 1.65, 0); lampBase.name = 'goalLamp'; gframe.add(lampBase);
+    gframe.position.set(x, 0, 0); grp.add(gframe);
+  });
+  // puck: official puck art wrapped on the cylinder side + caps + contact shadow
+  var puckTex = new THREE.TextureLoader().load('assets/os66-puck.png');
+  var puckSide = new THREE.MeshStandardMaterial({map:puckTex, roughness:0.6});
+  var puckCap = new THREE.MeshStandardMaterial({color:0x2B2A29, roughness:0.6});
+  puckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.13, 20), [puckSide, puckCap, puckCap]);
+  puckMesh.castShadow = true; puckMesh.position.y = 0.065; grp.add(puckMesh);
+  puckShadow = contactShadow(0.3, 0.45); puckShadow.position.y = 0.012; grp.add(puckShadow);
+  // players: official sprite sheets (placeholder JPN M; setHockeyTextures assigns per team / archetype)
+  var ph = loadHockeyTextures('m', 'JPN');
+  sim.playersB.forEach(function(p){
+    var a = makeSheetActor(ph);
+    grp.add(a.grp); actorsB.push({actor:a, player:p, sheet:ph, pose:-1, flip:null});
+  });
+  // control marker (SCAN) + steal-range ring (READ) for the controlled player
+  ctrlRingB = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32),
+    new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.95, side:THREE.DoubleSide, depthWrite:false}));
+  ctrlRingB.rotation.x = -Math.PI/2; ctrlRingB.position.y = 0.025; ctrlRingB.renderOrder = 4; ctrlRingB.visible = false; grp.add(ctrlRingB);
+  readRingB = new THREE.Mesh(new THREE.RingGeometry(1.08, 1.22, 40),
+    new THREE.MeshBasicMaterial({color:0xF83800, transparent:true, opacity:0.8, side:THREE.DoubleSide, depthWrite:false}));
+  readRingB.rotation.x = -Math.PI/2; readRingB.position.y = 0.022; readRingB.renderOrder = 4; readRingB.visible = false; grp.add(readRingB);
+  return grp;
+}
+
+function initGL(){
+  var canvas = document.getElementById('gl');
+  renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x18262b);
+  scene.fog = new THREE.Fog(0x18262b, 55, 115);
+  camera = new THREE.PerspectiveCamera(18, 1, 0.1, 120);   // telephoto ~18 degrees
+  camera.position.copy(matchCamPos());
+  camera.lookAt(0, 0.2, 0);
+  hemiLight = new THREE.HemisphereLight(0xf5eedd, 0x39585f, 0.72);
+  scene.add(hemiLight);
+  sunLight = new THREE.DirectionalLight(0xfff2d8, 1.12);
+  sunLight.position.set(7, 13, 6);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.left = -13; sunLight.shadow.camera.right = 13;
+  sunLight.shadow.camera.top = 13; sunLight.shadow.camera.bottom = -13;
+  sunLight.shadow.camera.far = 40; sunLight.shadow.bias = -0.0004;
+  scene.add(sunLight);
+  scene.add(buildArena());
+  groupA = buildVolley(); scene.add(groupA);
+  groupB = buildHockey(); groupB.visible = false; scene.add(groupB);
+  resizeGL();
+}
+function resizeGL(){
+  if (!renderer) return;
+  var wrap = document.getElementById('stageWrap');
+  var w = wrap.clientWidth, h = wrap.clientHeight;
+  if (w < 10 || h < 10) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+
+/* Drone view (plan v0.4 §12): ~4s orbit of the whole venue, then a smooth
+   descent into the match camera (FOV 18). Tap / key skips. In 8bit mode the
+   same duration is a slow horizontal pan of a dot-picture venue. */
+var drone = { active:false, start:0, orbitSec:4.0, descendSec:1.3, mode:'hd' };
+window.__camMode = 'match';
+function startDrone(){
+  if (drone.active) return;
+  drone.active = true; drone.start = performance.now(); drone.mode = mode;
+  window.__camMode = (mode === 'hd') ? 'drone-orbit' : 'drone-pan';
+  document.getElementById('hudInfo').textContent = 'DRONE VIEW — TAP TO SKIP';
+}
+function endDrone(){
+  if (!drone.active) return;
+  drone.active = false; window.__camMode = 'match';
+  camera.position.copy(matchCamPos()); camera.fov = 18; camera.updateProjectionMatrix();
+  camera.lookAt(0, 0.2, 0);
+  setHud();
+  if (window.__onDroneEnd){ var f = window.__onDroneEnd; window.__onDroneEnd = null; f(); }
+}
+function droneElapsed(){ return (performance.now() - drone.start) / 1000; }
+function updateDroneCamera(){
+  if (!drone.active || drone.mode !== 'hd') return false;
+  var e = droneElapsed();
+  if (e < drone.orbitSec){
+    var a = (e / drone.orbitSec) * Math.PI * 2;                 // one full lap
+    var r = 30 - 3 * Math.sin(a * 0.5);
+    camera.position.set(Math.sin(a) * r, 18.5 - 2.5 * Math.sin(a), Math.cos(a) * r);
+    camera.fov = 40; camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    window.__camMode = 'drone-orbit';
+    return true;
+  }
+  var u = (e - drone.orbitSec) / drone.descendSec;
+  if (u >= 1){ endDrone(); return false; }
+  var s = u * u * (3 - 2 * u);                                   // smoothstep descent
+  var from = new THREE.Vector3(0, 18.5, 28);
+  camera.position.lerpVectors(from, matchCamPos(), s);
+  camera.fov = 40 + (18 - 40) * s; camera.updateProjectionMatrix();
+  camera.lookAt(0, 0.2 * s, 0);
+  window.__camMode = 'drone-descend';
+  return true;
+}
+document.getElementById('stageWrap').addEventListener('pointerdown', function(){ if (drone.active) endDrone(); });
+window.addEventListener('keydown', function(e){ if (drone.active && (e.key === 'Enter' || e.key === ' ')) endDrone(); });
+
+var _tint = null;
+function updateActors(list, dt){
+  var target = tintFor(sunLight, hemiLight, 0.30);       // blending standard 1
+  if (!_tint) _tint = target.clone();
+  _tint.lerp(target, Math.min(1, dt*3));                  // follow gradually
+  list.forEach(function(e){
+    var p = e.player, a = e.actor;
+    a.grp.position.set(p.x, 0, p.z);
+    a.mesh.position.y = (a.baseY !== undefined ? a.baseY : 0.9) + (p.y || 0);
+    if (e.sheet){
+      var pose = poseForPlayer(p);
+      if (e.pose !== pose){
+        e.pose = pose;
+        var cellTex = (p.team === 1 ? e.sheet.cellsF : e.sheet.cells)[pose];
+        a.mat.map = cellTex; a.mat.needsUpdate = true;
+        a.smesh.material.alphaMap = cellTex; a.smesh.material.needsUpdate = true;
+      }
+    }
+    a.mat.color.copy(_tint);
+    // billboard around Y only
+    a.mesh.rotation.y = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
+    // shaped shadow stays on the ground; contact shadow fades while airborne
+    var air = Math.max(0, Math.min(1, (p.y || 0) / 0.85));
+    a.smesh.material.opacity = 0.34 * (1 - air * 0.75);
+    a.contacts[0].material.opacity = 0.55 * (1 - air * 0.7);
+    a.contacts[1].material.opacity = 0.28 * (1 - air * 0.7);
+    var cs = 1 - air * 0.25;
+    a.contacts.forEach(function(c){ c.scale.set(cs, cs, cs); });
+  });
+}
+function renderHD(dt){
+  var droneCam = updateDroneCamera();
+  var v = sim.volley;
+  if (sim.side === 'A'){
+    ballMesh.position.set(v.ball.x, v.ball.y, v.ball.z);
+    ballMesh.rotation.y = Math.atan2(camera.position.x - v.ball.x, camera.position.z - v.ball.z);
+    ballShadow.position.set(v.ball.x, 0.012, v.ball.z);
+    var bs = Math.max(0.35, 1.15 - v.ball.y * 0.16);
+    ballShadow.scale.set(bs, bs, bs);
+    ballShadow.material.opacity = Math.max(0.14, 0.55 - v.ball.y * 0.075);
+    landRing.position.set(v.land.x, 0.02, v.land.z);
+    var rr = 1.15 - v.u * 0.71;                            // contracting landing ring (ends at ~ball radius)
+    landRing.scale.set(rr, rr, rr);
+    landRing.material.color.set(v.dir === 1 ? 0xE0A526 : 0x1F6E78);
+    updateActors(actorsA, dt);
+  } else {
+    puckMesh.position.x = H.puck.x;
+    puckMesh.position.z = H.puck.z;
+    if (puckShadow) puckShadow.position.set(H.puck.x, 0.012, H.puck.z);
+    groupB.traverse(function(o){ if (o.name === 'goalLamp') o.rotation.y += dt * 2.4; });
+    updateActorsH(actorsB, dt);
+    if (ctrlRingB){
+      var inMatchB = G.state !== 'title' && G.state !== 'over';
+      ctrlRingB.visible = !!(inMatchB && H.ctrl);
+      if (ctrlRingB.visible) ctrlRingB.position.set(H.ctrl.x, 0.025, H.ctrl.z);
+      var carrierB = H.puck.owner;
+      var showR = inMatchB && H.ctrl && carrierB && carrierB.team === 1 &&
+        dist2d(H.ctrl.x, H.ctrl.z, carrierB.x, carrierB.z) < 2.6;
+      readRingB.visible = !!showR;
+      if (showR) readRingB.position.set(H.ctrl.x, 0.022, H.ctrl.z);
+    }
+  }
+  var t0 = performance.now();
+  renderer.render(scene, camera);
+  return performance.now() - t0;
+}
+
+/* ============================ 8bit renderer (Canvas 2D, 256x224) ============================ */
+var fb = document.getElementById('fb'), fx = fb.getContext('2d');
+fx.imageSmoothingEnabled = false;
+function proj(x, z, y){  // shared pseudo-projection for the 8bit view
+  return [128 + x * 11.6, 158 - z * 10.5 - (y || 0) * 13];
+}
+function pxRect(g, x, y, w, h, c){ g.fillStyle = c; g.fillRect(x|0, y|0, w, h); }
+function drawPlayer8(g, x, z, y, team, hockey, pl){
+  var pr = proj(x, z, y), sx = pr[0], sy = pr[1];
+  // shadow first (ellipse under feet, shrinks with height)
+  g.fillStyle = '#404040'; g.globalAlpha = 0.5;
+  g.beginPath(); g.ellipse(sx, 158 - z * 10.5, Math.max(2.5, 6 - (y || 0) * 2), 2, 0, 0, 6.3); g.fill();
+  g.globalAlpha = 1;
+  if (!hockey && pl){
+    var img = teamImgs8[team];
+    if (img && img.complete && img.naturalWidth){
+      var pose = poseForPlayer(pl);
+      var col = pose % 5, row = (pose / 5) | 0;
+      var feetY = 158 - z * 10.5 - (y || 0) * 13;
+      g.save();
+      if (team === 1){ g.translate(sx, 0); g.scale(-1, 1); g.translate(-sx, 0); }
+      var dwA = 22 * VSCALE;   // Side A characters at 2/3 size (8bit draw width)
+      g.drawImage(img, col * 234, row * 234, 234, 234, sx - dwA / 2, feetY - dwA * (227 / 234), dwA, dwA);
+      g.restore();
+      return;
+    }
+  }
+  if (hockey && pl){
+    var hset = teamHockeyImgs8[team];
+    var kind = pl.role === 'gk' ? 'gk' : (pl.arch === 'large' ? 'm' : (pl.arch === 'tall' ? 'tall' : 's'));
+    var himg = hset ? hset[kind] : null;
+    if (himg && himg.complete && himg.naturalWidth){
+      var hpose = poseForHockey(pl);
+      var cellW = kind === 'gk' ? 292 : 234;
+      var cellH = kind === 'gk' ? 292 : (kind === 'tall' ? 329 : 234);
+      var hcol = kind === 'gk' ? hpose : hpose % 5, hrow = kind === 'gk' ? 0 : ((hpose / 5) | 0);
+      var hfeetY = 158 - z * 10.5;
+      var dw = (pl.role === 'gk' ? 27 : (pl.arch === 'large' ? 22 : 19)) * HSCALE;
+      var dh = dw * (cellH / cellW);   // keep the sheet cell's aspect (tall cells are 234x329)
+      g.save();
+      if (pl.fx < 0){ g.translate(sx, 0); g.scale(-1, 1); g.translate(-sx, 0); }
+      g.drawImage(himg, hcol * cellW, hrow * cellH, cellW, cellH, sx - dw / 2, hfeetY - dh, dw, dh);
+      g.restore();
+      return;
+    }
+  }
+  var jersey = (window.__teamColors8 && window.__teamColors8[team]) || (team === 0 ? '#0040A0' : '#A80020');
+  if (sim.side === 'B' && !(window.__teamColors8)) jersey = team === 0 ? '#FCFCFC' : '#E45C10';
+  pxRect(g, sx-2, sy-16, 4, 4, '#2B2A29');          // hair / helmet
+  pxRect(g, sx-2, sy-13, 4, 3, '#FCD8A8');          // face
+  pxRect(g, sx-3, sy-10, 6, 6, jersey);             // torso
+  pxRect(g, sx-3, sy-4, 2, 4, '#FCD8A8'); pxRect(g, sx+1, sy-4, 2, 4, '#FCD8A8'); // legs
+  if (hockey){ g.fillStyle = '#B8B8B8'; g.fillRect(sx+3, sy-9, 1, 8); }
+}
+function drawVolley8(g){
+  g.fillStyle = '#F8F0DC'; g.fillRect(0, 0, 256, 224);
+  g.fillStyle = '#1F6E78'; g.fillRect(0, 14, 256, 78);                  // arena wall
+  g.fillStyle = '#F8B800';
+  [30, 90, 200, 228].forEach(function(sx){ g.fillRect(sx, 30, 3, 3); g.fillRect(sx+1, 27, 1, 9); g.fillRect(sx-2, 31, 7, 1); });
+  g.fillStyle = '#007C80'; g.fillRect(0, 196, 256, 28);                 // arena band
+  g.fillStyle = '#F8D8A8';                                              // court
+  g.beginPath(); g.moveTo(14, 92); g.lineTo(242, 92); g.lineTo(252, 182); g.lineTo(4, 182); g.closePath(); g.fill();
+  g.strokeStyle = '#007C80'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(14, 92); g.lineTo(242, 92); g.lineTo(252, 182); g.lineTo(4, 182); g.closePath(); g.stroke();
+  g.beginPath(); g.moveTo(86, 100); g.lineTo(82, 178); g.stroke();
+  g.beginPath(); g.moveTo(170, 100); g.lineTo(174, 178); g.stroke();
+  // net: dotted mesh band at centre court (x=0) spanning the z range,
+  // white tape on top, posts at both ends of the band
+  g.strokeStyle = '#2B2A29'; g.lineWidth = 1;
+  for (var nx = 119; nx <= 137; nx += 3){ g.beginPath(); g.moveTo(nx, 124); g.lineTo(nx, 186); g.stroke(); }
+  for (var ny = 127; ny <= 186; ny += 5){ g.beginPath(); g.moveTo(118, ny); g.lineTo(138, ny); g.stroke(); }
+  g.fillStyle = '#FCFCFC'; g.fillRect(116, 118, 24, 5);
+  g.fillStyle = '#2B2A29';
+  g.fillRect(126, 92, 4, 28);    // far post
+  g.fillRect(126, 182, 4, 15);   // near post
+  var v = sim.volley;
+  sim.playersA.forEach(function(p){ drawPlayer8(g, p.x, p.z, p.y, p.team, false, p); });
+  // landing ring (contracting) + ball shadow + ball
+  var lp = proj(v.land.x, v.land.z, 0);
+  var rr = (1.15 - v.u * 0.85) * 6;   // landing ring scaled down with the smaller ball
+  g.strokeStyle = v.dir === 1 ? '#F8B800' : '#007C80'; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(lp[0], lp[1], rr, rr * 0.36, 0, 0, 6.3); g.stroke();
+  var bp = proj(v.ball.x, v.ball.z, 0);
+  g.fillStyle = '#404040'; g.globalAlpha = Math.max(0.15, 0.55 - v.ball.y * 0.08);
+  g.beginPath(); g.ellipse(bp[0], bp[1], Math.max(1.2, 2.6 - v.ball.y * 0.45), 1, 0, 0, 6.3); g.fill(); g.globalAlpha = 1;
+  var bq = proj(v.ball.x, v.ball.z, v.ball.y);
+  if (ballImg8.complete && ballImg8.naturalWidth){
+    g.drawImage(ballImg8, bq[0] - 2, bq[1] - 2, 4, 4);   // ball ~1/3 of player height, same ratio as HD (BALL_D)
+  } else {
+    g.fillStyle = '#F8B800'; g.beginPath(); g.arc(bq[0], bq[1], 2, 0, 6.3); g.fill();
+    g.strokeStyle = '#2B2A29'; g.lineWidth = 1; g.stroke();
+  }
+  hud8(g, 'VOLLEY ' + (window.__scoreTxt || ''));
+}
+function drawHockey8(g){
+  g.fillStyle = '#F8F0DC'; g.fillRect(0, 0, 256, 224);
+  g.fillStyle = '#8a6844'; g.fillRect(0, 186, 256, 38);                 // boards base
+  g.fillStyle = '#D8F0F0';
+  g.beginPath(); g.moveTo(10, 96); g.lineTo(246, 96); g.lineTo(252, 184); g.lineTo(4, 184); g.closePath(); g.fill();
+  g.strokeStyle = '#E45C10'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(128, 97); g.lineTo(128, 183); g.stroke();
+  g.strokeStyle = '#007C80';
+  g.beginPath(); g.moveTo(88, 99); g.lineTo(86, 181); g.stroke();
+  g.beginPath(); g.moveTo(168, 99); g.lineTo(170, 181); g.stroke();
+  g.beginPath(); g.ellipse(128, 140, 13, 7, 0, 0, 6.3); g.stroke();
+  // goals
+  g.strokeStyle = '#F83800'; g.lineWidth = 2;
+  g.strokeRect(16, 122, 7, 30); g.strokeRect(233, 122, 7, 30);
+  sim.playersB.forEach(function(p){ drawPlayer8(g, p.x, p.z, 0, p.team, true, p); });
+  if (H.ctrl && G.state !== 'title'){
+    var cp = proj(H.ctrl.x, H.ctrl.z, 0);
+    g.strokeStyle = '#F8B800'; g.lineWidth = 1;
+    g.beginPath(); g.ellipse(cp[0], 158 - H.ctrl.z * 10.5, 7, 3, 0, 0, 6.3); g.stroke();
+    var oc = H.puck.owner;
+    if (oc && oc.team === 1 && dist2d(H.ctrl.x, H.ctrl.z, oc.x, oc.z) < 2.6){
+      g.strokeStyle = '#F83800';
+      g.beginPath(); g.ellipse(cp[0], 158 - H.ctrl.z * 10.5, 13, 6, 0, 0, 6.3); g.stroke();
+    }
+  }
+  var pp = proj(H.puck.x, H.puck.z, 0);
+  g.fillStyle = '#000000'; g.fillRect(pp[0]-2, pp[1]-1, 4, 3);
+  hud8(g, 'ICE ' + (window.__scoreTxt || (S.own + ' 0-0 ' + S.opp)));
+}
+function hud8(g, label){
+  g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 14);
+  g.fillStyle = '#FCFCFC'; g.font = 'bold 9px monospace'; g.textBaseline = 'top';
+  g.fillText(label, 6, 3);
+  g.fillStyle = '#F8B800'; g.fillText("ORBITAL SPORTS '66", 148, 3);
+  g.fillStyle = '#00B800'; g.fillRect(244, 4, 5, 5);   // SCAN lamp block
+}
+function drawDrone8(g, e){
+  if (venueImg8.complete && venueImg8.naturalWidth){
+    var pan = -20 + Math.min(1, e / 4) * 40;                     // slow horizontal pan over the venue picture
+    g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 224);
+    g.drawImage(venueImg8, pan - 16, -10, 288, 252);
+    g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 14);
+    g.fillStyle = '#FCFCFC'; g.font = 'bold 9px monospace'; g.textBaseline = 'top';
+    g.fillText('DRONE VIEW — TAP TO SKIP', 6, 3);
+    return;
+  }
+  var off = -70 + Math.min(1, e / 4) * 140;                      // slow horizontal pan
+  g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 224);
+  g.fillStyle = '#1F6E78'; g.fillRect(0, 14, 256, 120);
+  g.fillStyle = '#F8B800';                                       // starburst lamps
+  for (var i = 0; i < 6; i++){ var lx = ((i * 90 + off) % 560 + 560) % 560 - 150; g.fillRect(lx, 34, 3, 3); g.fillRect(lx+1, 30, 1, 11); }
+  g.fillStyle = '#F8F0DC';                                       // spectator dots
+  for (var r2 = 0; r2 < 5; r2++) for (var s2 = 0; s2 < 46; s2++){
+    var dx = ((s2 * 23 + r2 * 7 + off) % 300 + 300) % 300 - 22;
+    if ((s2 * 7 + r2 * 13) % 3) g.fillRect(dx, 52 + r2 * 9, 2, 2);
+  }
+  g.fillStyle = sim.side === 'A' ? '#F8D8A8' : '#D8F0F0';        // venue floor, wide view
+  g.beginPath(); g.moveTo(28, 128); g.lineTo(228, 128); g.lineTo(246, 196); g.lineTo(10, 196); g.closePath(); g.fill();
+  g.strokeStyle = '#007C80'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#E45C10'; g.fillRect(0, 204, 256, 20);
+  g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 14);
+  g.fillStyle = '#FCFCFC'; g.font = 'bold 9px monospace'; g.textBaseline = 'top';
+  g.fillText('DRONE VIEW — TAP TO SKIP', 6, 3);
+}
+function render8(){
+  if (drone.active && drone.mode === '8bit'){
+    if (droneElapsed() >= 4) endDrone(); else { drawDrone8(fx, droneElapsed()); return 0; }
+  }
+  if (sim.side === 'A') drawVolley8(fx); else drawHockey8(fx);
+  return 0;
+}
+function fitFb(){
+  var wrap = document.getElementById('stageWrap');
+  var s = Math.max(1, Math.floor(Math.min(wrap.clientWidth / 256, wrap.clientHeight / 224)));
+  fb.style.width = (256 * s) + 'px'; fb.style.height = (224 * s) + 'px';
+}
+
+/* ============================ Phase 1: data / save / settings ============================ */
+var DATA = {
+  "source": "Geminiプロトタイプ (intake/gemini-prototype-v1.html) から数値とデータを取り込み、GDD改訂版 v1.1 の確定ルールで調整したもの (2026-12-24 ユーザー承認)",
+  "notes": [
+    "aiEnabled=false の国 (下位3カ国とJPN) は EMA/展開読みを使わず固定パターン。ranks の emaAlpha は aiEnabled=true の国にだけ、その国のランクに応じて適用する",
+    "FRA/CAN のラダー上のランクは最強。EX はその完全版 (ranks の ex 重みを使う)",
+    "ユニフォーム基調色は本作6色へ寄せて調整した (アイボリー #F2EBE0、ティール #1F6E78、バーントオレンジ #D95B30、マスタード #E0A526)。ネイビー/レッド/クリムゾン/ブルーは識別色として維持"
+  ],
+  "ranks": [
+    {
+      "id": "weak",
+      "label": "弱い",
+      "emaAlpha": 0.0,
+      "emaClamp": 0.0,
+      "reactDelay": 0.42,
+      "speedMul": 0.8
+    },
+    {
+      "id": "normal",
+      "label": "普通",
+      "emaAlpha": 0.08,
+      "emaClamp": 0.25,
+      "reactDelay": 0.24,
+      "speedMul": 0.92
+    },
+    {
+      "id": "strong",
+      "label": "強い",
+      "emaAlpha": 0.14,
+      "emaClamp": 0.45,
+      "reactDelay": 0.14,
+      "speedMul": 1.02
+    },
+    {
+      "id": "strongest",
+      "label": "最強",
+      "emaAlpha": 0.22,
+      "emaClamp": 0.65,
+      "reactDelay": 0.07,
+      "speedMul": 1.12
+    },
+    {
+      "id": "ex",
+      "label": "最強の最強",
+      "emaAlpha": 0.34,
+      "emaClamp": 0.88,
+      "reactDelay": 0.02,
+      "speedMul": 1.22
+    }
+  ],
+  "archetypes": {
+    "tall": {
+      "speed": 166.75,
+      "check": 0.85,
+      "shot": 0.85,
+      "faceoff": 0.15,
+      "radius": 10
+    },
+    "normal": {
+      "speed": 145,
+      "check": 1.0,
+      "shot": 1.0,
+      "faceoff": 0,
+      "radius": 10
+    },
+    "large": {
+      "speed": 123.25,
+      "check": 1.25,
+      "shot": 1.2,
+      "faceoff": -0.15,
+      "radius": 12
+    }
+  },
+  "volley": [
+    {
+      "code": "JPN",
+      "name": "日本",
+      "primary": "#F2EBE0",
+      "accent": "#D95B30",
+      "style": "BALANCE / QUICK",
+      "rank": "player",
+      "aiEnabled": false
+    },
+    {
+      "code": "KOR",
+      "name": "韓国",
+      "primary": "#F2EBE0",
+      "accent": "#1D3557",
+      "style": "DEFENSE / DIG",
+      "rank": "weak",
+      "aiEnabled": false
+    },
+    {
+      "code": "TUN",
+      "name": "チュニジア",
+      "primary": "#C1121F",
+      "accent": "#F2EBE0",
+      "style": "HIGH TOSS",
+      "rank": "weak",
+      "aiEnabled": false
+    },
+    {
+      "code": "ITA",
+      "name": "イタリア",
+      "primary": "#1F6E78",
+      "accent": "#F2EBE0",
+      "style": "ZONE / COURSE",
+      "rank": "normal",
+      "aiEnabled": false
+    },
+    {
+      "code": "POL",
+      "name": "ポーランド",
+      "primary": "#F2EBE0",
+      "accent": "#B51E2E",
+      "style": "HIGH BLOCK",
+      "rank": "strong",
+      "aiEnabled": true
+    },
+    {
+      "code": "USA",
+      "name": "アメリカ",
+      "primary": "#1B2D4F",
+      "accent": "#D95B30",
+      "style": "AERO SPIKE",
+      "rank": "strong",
+      "aiEnabled": true
+    },
+    {
+      "code": "BRA",
+      "name": "ブラジル",
+      "primary": "#E0A526",
+      "accent": "#1F6E78",
+      "style": "FEINT & QUICK",
+      "rank": "strongest",
+      "aiEnabled": true
+    },
+    {
+      "code": "FRA",
+      "name": "フランス",
+      "primary": "#2B2A29",
+      "accent": "#F2EBE0",
+      "style": "COUNTER / EX",
+      "rank": "strongest",
+      "aiEnabled": true
+    }
+  ],
+  "hockey": [
+    {
+      "code": "JPN",
+      "name": "日本",
+      "primary": "#F2EBE0",
+      "accent": "#D95B30",
+      "style": "MOBILITY",
+      "lineup": [
+        "large",
+        "normal",
+        "large",
+        "large"
+      ],
+      "rank": "player",
+      "aiEnabled": false
+    },
+    {
+      "code": "CZE",
+      "name": "チェコ",
+      "primary": "#F2EBE0",
+      "accent": "#1D3557",
+      "style": "TRICK PASS",
+      "lineup": [
+        "large",
+        "large",
+        "large",
+        "normal"
+      ],
+      "rank": "weak",
+      "aiEnabled": false
+    },
+    {
+      "code": "GER",
+      "name": "ドイツ",
+      "primary": "#2B2A29",
+      "accent": "#E0A526",
+      "style": "WALL / SLAP",
+      "lineup": [
+        "tall",
+        "large",
+        "tall",
+        "large"
+      ],
+      "rank": "weak",
+      "aiEnabled": false
+    },
+    {
+      "code": "SUI",
+      "name": "スイス",
+      "primary": "#C1121F",
+      "accent": "#F2EBE0",
+      "style": "COUNTER",
+      "lineup": [
+        "large",
+        "normal",
+        "tall",
+        "large"
+      ],
+      "rank": "normal",
+      "aiEnabled": false
+    },
+    {
+      "code": "SWE",
+      "name": "スウェーデン",
+      "primary": "#E0A526",
+      "accent": "#1E5FA6",
+      "style": "BANK & SPEED",
+      "lineup": [
+        "normal",
+        "normal",
+        "large",
+        "large"
+      ],
+      "rank": "strong",
+      "aiEnabled": true
+    },
+    {
+      "code": "FIN",
+      "name": "フィンランド",
+      "primary": "#F2EBE0",
+      "accent": "#1F6E78",
+      "style": "ZONE LOCK",
+      "lineup": [
+        "large",
+        "large",
+        "tall",
+        "normal"
+      ],
+      "rank": "strong",
+      "aiEnabled": true
+    },
+    {
+      "code": "USA",
+      "name": "アメリカ",
+      "primary": "#1B2D4F",
+      "accent": "#D95B30",
+      "style": "BODY CHECK",
+      "lineup": [
+        "tall",
+        "normal",
+        "tall",
+        "normal"
+      ],
+      "rank": "strongest",
+      "aiEnabled": true
+    },
+    {
+      "code": "CAN",
+      "name": "カナダ",
+      "primary": "#B51E2E",
+      "accent": "#F2EBE0",
+      "style": "POWER / EX",
+      "lineup": [
+        "tall",
+        "large",
+        "tall",
+        "large"
+      ],
+      "rank": "strongest",
+      "aiEnabled": true
+    }
+  ]
+};
+var SAVE_KEY = 'orbital_sports_66_save_v1';
+function countryBy(list, code){ for (var i=0;i<list.length;i++) if (list[i].code===code) return list[i]; return list[0]; }
+function rankOf(country){ for (var i=0;i<DATA.ranks.length;i++) if (DATA.ranks[i].id===country.rank) return DATA.ranks[i]; return DATA.ranks[1]; }
+
+var S = { mode:'HD-2D', sfx:true, own:'JPN', opp:'KOR', speed:'STANDARD', points:7, side:'A', cooling:true,
+          lineupB:['large','normal','large','large'],
+          records:{volley:{beaten:[], ex:false}, hockey:{beaten:[], ex:false}, gfChampion:false}, session:'continue' };
+function freshRecords(){ return { volley:{beaten:[], ex:false}, hockey:{beaten:[], ex:false}, gfChampion:false }; }
+
+/* ================= Phase 3: ladder / EX / GRAND FINAL context ================= */
+var CUR = { kind:'normal' };            // 'normal' | 'ex' | 'gf' — what the current match counts as
+var EXARM = false, GFARM = false;       // title-screen arming for the PLAY button
+var GF = null;                          // GRAND FINAL series: { wins:[p,c], face, phase:'faces'|'final'|'done', finalSport }
+var HCFG = { periods:3, clock:90 };     // hockey match config (GRAND FINAL faces: 1 period x 60s)
+function exRankEntry(){ for (var i=0;i<DATA.ranks.length;i++) if (DATA.ranks[i].id==='ex') return DATA.ranks[i]; return DATA.ranks[DATA.ranks.length-1]; }
+function isExOpp(){ return CUR.kind === 'ex' || CUR.kind === 'gf'; }
+function oppRankEntry(){ return isExOpp() ? exRankEntry() : rankOf(oppCountry()); }
+function champCode(side){ return side === 'A' ? 'FRA' : 'CAN'; }
+function ladderList(side){ var list = side === 'A' ? DATA.volley : DATA.hockey; return list.filter(function(c){ return c.code !== S.own; }); }
+function beatenList(side){ return side === 'A' ? S.records.volley.beaten : S.records.hockey.beaten; }
+function nextOppCode(side){ var b = beatenList(side), l = ladderList(side); for (var i=0;i<l.length;i++) if (b.indexOf(l[i].code) < 0) return l[i].code; return null; }
+function exUnlocked(side){ return nextOppCode(side) === null; }
+function exBeaten(side){ return side === 'A' ? !!S.records.volley.ex : !!S.records.hockey.ex; }
+function gfUnlocked(){ return exBeaten('A') && exBeaten('B'); }
+var bootSaveExists = false;
+function saveExists(){ try { return !!localStorage.getItem(SAVE_KEY); } catch(e){ return false; } }
+function loadSave(){
+  bootSaveExists = saveExists();
+  if (!bootSaveExists) return;
+  try {
+    var d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d) return;
+    if (d.mode === 'HD-2D' || d.mode === '8BIT') S.mode = d.mode;
+    if (typeof d.sfx === 'boolean') S.sfx = d.sfx;
+    if (d.ownTeam) S.own = d.ownTeam;
+    if (d.side === 'A' || d.side === 'B') S.side = d.side;
+    if (d.speed === 'STANDARD' || d.speed === 'FAST') S.speed = d.speed;
+    if (d.points === 7 || d.points === 15) S.points = d.points;
+    if (Array.isArray(d.lineupB) && d.lineupB.length === 4){
+      // migrate pre-2026-12-24 saves: old body keys S/M/L -> normal/large/tall
+      var MIG = { S:'normal', M:'large', L:'tall' };
+      S.lineupB = d.lineupB.map(function(v){ return MIG[v] || v; });
+    }
+    if (typeof d.cooling === 'boolean') S.cooling = d.cooling;
+    if (d.records){
+      if (d.records.volley && Array.isArray(d.records.volley.beaten)) S.records.volley.beaten = d.records.volley.beaten.slice();
+      if (d.records.hockey && Array.isArray(d.records.hockey.beaten)) S.records.hockey.beaten = d.records.hockey.beaten.slice();
+      if (d.records.volley && typeof d.records.volley.ex === 'boolean') S.records.volley.ex = d.records.volley.ex;
+      if (d.records.hockey && typeof d.records.hockey.ex === 'boolean') S.records.hockey.ex = d.records.hockey.ex;
+      if (typeof d.records.gfChampion === 'boolean') S.records.gfChampion = d.records.gfChampion;
+    }
+  } catch(e){}
+}
+function persist(){
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version:1, mode:S.mode, sfx:S.sfx, ownTeam:S.own,
+      side:S.side, speed:S.speed, points:S.points, lineupB:S.lineupB, cooling:S.cooling, records:S.records }));
+  } catch(e){}
+}
+function oppCountry(){ return countryBy(DATA.volley, S.opp); }
+function ownCountry(){ return countryBy(DATA.volley, S.own); }
+
+/* ============================ audio (Web Audio, created inside gestures only) ============================ */
+var AC = null;
+function ensureAudio(){
+  if (!S.sfx) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+  } catch(e){}
+}
+function beep(freq, dur, type, vol, slideTo){
+  if (!S.sfx || !AC) return;
+  try {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || (mode === '8bit' ? 'square' : 'triangle');
+    o.frequency.setValueAtTime(freq, AC.currentTime);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, AC.currentTime + dur);
+    g.gain.setValueAtTime(vol || 0.08, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + dur + 0.02);
+  } catch(e){}
+}
+function whistle(){ beep(2350, 0.16, 'square', 0.05); setTimeout(function(){ beep(2350, 0.22, 'square', 0.05); }, 170); }
+
+/* ============================ UI state ============================ */
+var mode = 'hd', flipping = false, discAngle = 0;
+var stageWrap = document.getElementById('stageWrap');
+var discEl = document.getElementById('disc');
+function $(id){ return document.getElementById(id); }
+function setHud(){
+  var a = sim.side === 'A';
+  var hs = $('hudSide');
+  hs.textContent = a ? 'SIDE A : VOLLEY' : 'SIDE B : ICE';
+  hs.className = a ? 'sideA' : 'sideB';
+  $('sideNow').textContent = a ? 'SIDE A' : 'SIDE B';
+  updateHud();
+}
+function updateHud(){
+  if (sim.side === 'A'){
+    var mp = (G.score[0] >= (G.pointTarget || S.points) - 1 || G.score[1] >= (G.pointTarget || S.points) - 1) && G.score[0] !== G.score[1];
+    $('hudInfo').textContent = S.own + ' ' + G.score[0] + ' — ' + G.score[1] + ' ' + S.opp + (mp ? ' ｜ MATCH POINT' : '');
+    window.__scoreTxt = G.score[0] + '-' + G.score[1];
+  } else {
+    hHud();
+  }
+}
+function setMsg(txt, sec){
+  G.msgT = sec || 2.2;
+  $('msg').textContent = txt || '';
+}
+function lamp(id){
+  var el = $(id); if (!el) return;
+  el.classList.add('on');
+  setTimeout(function(){ el.classList.remove('on'); }, 650);
+}
+
+/* ============================ game state (Side A) ============================ */
+var G = { state:'title', userPaused:false, score:[0,0], serveTeam:0, rally:0, pointTarget:null,
+  flight:null, phase:'', phaseT:0, attackTeam:-1, tossQuick:false, attackPoint:{x:0,z:0},
+  ctrl:null, pendingReceive:null, defPlan:null, blockPlan:null, frozen:[0,0],
+  ema:{course:0, feint:0, block:0}, msgT:0, serveTimer:0, gatherT:0, preBlockT:-9, now:0 };
+var PATTERN_ERR = [[0,0],[1.3,0.9],[-1.1,1.5],[0.7,-1.3],[-1.5,-0.7],[0.9,1.8]];
+var PATTERN_ATK = [-2.6, 2.8, 0.4, 3.4, -3.4, 1.8];
+function sideSign(t){ return t === 0 ? -1 : 1; }
+function P(t){ return sim.playersA.filter(function(p){ return p.team === t; }); }
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+function dist2d(ax, az, bx, bz){ var dx = ax-bx, dz = az-bz; return Math.sqrt(dx*dx + dz*dz); }
+function teamRank(t){ return t === 1 ? oppRankEntry() : rankOf(ownCountry()); }
+function teamAI(t){ return t === 1 ? !!oppCountry().aiEnabled : !!ownCountry().aiEnabled; }
+/* Side B (hockey) country helpers — same shape as the Side A ones */
+function hOppCountry(){ return countryBy(DATA.hockey, S.opp); }
+function hOwnCountry(){ return countryBy(DATA.hockey, S.own); }
+function hTeamRank(t){ return (t === 1 ? hOppCountry() : hOwnCountry()).rank; }
+function hTeamAI(t){ return !!(t === 1 ? hOppCountry() : hOwnCountry()).aiEnabled; }
+function durScale(){ return S.speed === 'FAST' ? 0.82 : 1.0; }
+
+function jumpPlayer(p, h, dur){ p.jumpT = dur; p.jumpDur = dur; p.jumpH = h; }
+function resetPositions(){
+  sim.playersA.forEach(function(p){ p.tx = p.baseX; p.tz = p.baseZ; p.jumpT = 0; p.y = 0; });
+  var srv = P(G.serveTeam)[1];
+  srv.tx = sideSign(G.serveTeam) * 8.2; srv.tz = srv.baseZ;
+  G.ctrl = G.serveTeam === 0 ? srv : P(0)[0];
+}
+function ballAtServer(){
+  var srv = P(G.serveTeam)[1];
+  sim.volley.ball.x = srv.x + sideSign(G.serveTeam) * 0.45;
+  sim.volley.ball.z = srv.z;
+  sim.volley.ball.y = 1.05;
+  sim.volley.land.x = sim.volley.ball.x; sim.volley.land.z = sim.volley.ball.z;
+}
+
+/* ---------- flight ---------- */
+function fly(kind, team, sx, sz, sy, tx, tz, dur, apex, meta){
+  G.flight = { kind:kind, team:team, sx:sx, sz:sz, sy:sy, tx:tx, tz:tz,
+               dur:Math.max(0.2, dur * durScale()), apex:apex, t:0, elapsed:0, meta:meta || {} };
+  G.phase = 'flight';
+  sim.volley.land.x = tx; sim.volley.land.z = tz;
+  sim.volley.dir = tx < 0 ? -1 : 1;
+  sim.volley.u = 0;
+  planDefense(kind, team, tx, tz);
+  planBlock(kind, team, tx, tz);
+}
+function designatedDefender(team, tx, tz){
+  var ps = P(team), best = ps[0], bd = 1e9;
+  ps.forEach(function(p){
+    var d = dist2d(p.x, p.z, tx, tz) + (Math.abs(tx) > 2.4 && p === ps[0] ? 1.2 : 0);
+    if (d < bd){ bd = d; best = p; }
+  });
+  return best;
+}
+function planDefense(kind, team, tx, tz){
+  G.defPlan = null;
+  if (['serve','attack','feint','lob'].indexOf(kind) < 0) return;
+  var defTeam = 1 - team;
+  var dp = designatedDefender(defTeam, tx, tz);
+  var rk = teamRank(defTeam), ai = teamAI(defTeam);
+  var err = PATTERN_ERR[G.rally % PATTERN_ERR.length];
+  G.defPlan = { team:defTeam, player:dp, ai:ai,
+    delay: rk.reactDelay + (ai ? 0 : 0.16),
+    errX: ai ? (Math.random()*0.5 - 0.25) : err[0] * sideSign(defTeam) * -1,
+    errZ: ai ? (Math.random()*0.5 - 0.25) : err[1] };
+  if (defTeam === 0) G.ctrl = dp;
+}
+function planBlock(kind, team, tx, tz){
+  G.blockPlan = null;
+  if (kind !== 'attack' || team !== 0) return;      // CPU block vs player attack
+  var rk = oppRankEntry(), ai = !!oppCountry().aiEnabled;
+  var attemptP = ai ? (rk.id === 'ex' ? 0.55 : rk.id === 'strongest' ? 0.45 : 0.35) : (rk.id === 'weak' ? 0.14 : 0.22);
+  if (Math.random() > attemptP) return;
+  var front = P(1)[0];
+  if (Math.abs(front.z - G.attackPoint.z) > 2.1) return;
+  G.blockPlan = { at:0.18, success: Math.random() < 0.42, front:front };
+  jumpPlayer(front, 0.95, 0.5);
+}
+function startBlockedFlight(attTeam){
+  var b = sim.volley.ball;
+  var defTeam = 1 - attTeam;
+  G.defPlan = null; G.blockPlan = null;
+  beep(140, 0.1, 'square', 0.09);
+  setMsg('BLOCK!', 1.2);
+  fly('blocked', defTeam, b.x, b.z, b.y, sideSign(attTeam) * 1.25, b.z, 0.45, 0.5, {});
+}
+function startReceive(team, btn, fromFlight){
+  var b = sim.volley.ball;
+  var setter = P(team)[0];
+  var sx = sideSign(team) * 1.7, sz = clamp(b.z * 0.35, -2.1, 2.1);
+  setter.tx = sx; setter.tz = sz;
+  var quick = btn === 'B';
+  fly('receive', team, b.x, b.z, 0.35, sx, sz, quick ? 0.5 : 0.85, quick ? 1.0 : 1.9, { quick:quick });
+  beep(btn === 'B' ? 340 : 300, 0.07, null, 0.07);
+}
+function startToss(team, quick){
+  var b = sim.volley.ball;
+  var atk = P(team)[2];
+  var ax = sideSign(team) * 2.0, az = clamp(b.z + (quick ? 0.4 : 1.1) * (G.rally % 2 ? 1 : -1), -3.4, 3.4);
+  atk.tx = ax; atk.tz = az;
+  G.attackPoint = { x:ax, z:az };
+  fly('toss', team, b.x, b.z, b.y, ax, az, quick ? 0.45 : 0.8, quick ? 1.5 : 2.6, { quick:quick });
+}
+function startAttackPhase(team, quick){
+  G.phase = 'attack'; G.attackTeam = team; G.tossQuick = quick;
+  G.phaseT = team === 0 ? 0.65 : 0.3 + Math.random() * 0.25;
+  var atk = P(team)[2];
+  atk.tx = G.attackPoint.x; atk.tz = G.attackPoint.z;
+  jumpPlayer(atk, 0.95, G.phaseT + 0.15);
+  if (team === 0){
+    G.ctrl = atk;
+    setMsg('B＋方向：スパイク／クロス／フェイント（A：高く返す）', 1.6);
+  }
+}
+function attackFlight(team, kind, tx, tz, dur){
+  var b = sim.volley.ball;
+  var atk = P(team)[2];
+  fly(kind, team, G.attackPoint.x, G.attackPoint.z, b.y, tx, tz, dur, kind === 'feint' ? 1.75 : 1.6, {});   // feint: soft arc that just clears the tape (NET_TOP)
+  beep(kind === 'feint' ? 380 : 110, kind === 'feint' ? 0.08 : 0.14, null, 0.1);
+}
+function decidePlayerAttack(type){
+  if (G.phase !== 'attack' || G.attackTeam !== 0) return;
+  var d = dirInput();
+  var kind = 'attack', tx, tz, dur = 0.78;
+  var atk = P(0)[2];
+  if (type === 'aero'){ tx = 7.4 + Math.random() * 1.1; tz = clamp(d.z * 3.0 + atk.tz * 0.3, -4.2, 4.2); dur = 0.5; }
+  else if (type === 'cross'){ tx = 5.6; tz = (d.z !== 0 ? d.z : (atk.tz >= 0 ? -1 : 1)) * 3.6; dur = 0.66; }
+  else if (type === 'feint'){ kind = 'feint'; tx = 1.05; tz = clamp(atk.tz + d.z * 1.1, -3.6, 3.6); dur = 0.95; }
+  else if (type === 'direct'){ tx = 6.4; tz = clamp(atk.tz * 0.5 + d.z * 2.0, -4.2, 4.2); dur = 0.6; }
+  else if (type === 'lob'){ kind = 'lob'; tx = 4.6; tz = clamp(atk.tz * 0.4 + d.z * 2.4, -4.2, 4.2); dur = 1.05; }
+  else { tx = 6.8; tz = clamp(atk.tz * 0.5 + d.z * 2.2, -4.2, 4.2); dur = 0.72; }
+  // EMA update (only meaningful when the opponent uses AI)
+  if (oppCountry().aiEnabled){
+    var rk = oppRankEntry();
+    var a = rk.emaAlpha;
+    G.ema.course = clamp(G.ema.course + ((tz >= 0 ? 1 : -1) - G.ema.course) * a, -rk.emaClamp, rk.emaClamp);
+    G.ema.feint = clamp(G.ema.feint + (((kind === 'feint') ? 1 : 0) - G.ema.feint) * a, 0, rk.emaClamp);
+  }
+  if (Math.random() < (type === 'aero' ? 0.05 : 0.03)){
+    fly(kind, 0, G.attackPoint.x, G.attackPoint.z, sim.volley.ball.y, 9.7, tz, dur, 1.6, { out:true });
+    setMsg('アウト…!', 1.2);
+    return;
+  }
+  attackFlight(0, kind, tx, tz, dur);
+}
+function decideCPUAttack(){
+  var team = 1, rk = oppRankEntry(), ai = !!oppCountry().aiEnabled;
+  var defBacks = P(0).slice(1);
+  var type = 'spike', tx, tz;
+  var feintP = ai ? (0.12 + (G.ema.block > 0.4 ? 0.26 : 0) + (G.gatherT > 0 ? 0.08 : 0)) : 0.1;
+  if (Math.random() < feintP) type = 'feint';
+  if (type === 'feint'){
+    tx = -1.05; tz = clamp(P(1)[2].tz + (Math.random() * 2 - 1), -3.6, 3.6);
+    attackFlight(1, 'feint', tx, tz, 1.0);
+    return;
+  }
+  if (ai){
+    var best = null, bd = -1;
+    [-3.4, -1.6, 0.4, 2.2, 3.5].forEach(function(cz){
+      var m = 1e9;
+      defBacks.forEach(function(p){ m = Math.min(m, Math.abs(p.z - cz)); });
+      m += Math.random() * 0.4;
+      if (m > bd){ bd = m; best = cz; }
+    });
+    tz = best;
+  } else {
+    tz = PATTERN_ATK[G.rally % PATTERN_ATK.length];
+  }
+  tx = -(5.8 + Math.random() * 2.3);
+  attackFlight(1, 'attack', tx, tz, 0.85 * (1.9 - rk.speedMul));
+}
+function defenseCheck(defTeam, flight){
+  var dp = G.defPlan && G.defPlan.team === defTeam ? G.defPlan.player : designatedDefender(defTeam, flight.tx, flight.tz);
+  var d = dist2d(dp.x, dp.z, flight.tx, flight.tz);
+  if (defTeam === 0 && dp === G.ctrl){
+    var pend = G.pendingReceive;
+    if (pend && (G.now - pend.time) < 0.6 && d < 2.1 * VSCALE) return { ok:true, btn:pend.btn, via:'player' };
+    if (d < 0.85 * VSCALE) return { ok:true, btn:'A', via:'auto' };
+    if (d < 1.6 * VSCALE && Math.random() < 0.3) return { ok:false, lob:true };
+    return { ok:false };
+  }
+  var ai = teamAI(defTeam);
+  var reach = defTeam === 1 ? (ai ? 1.5 : 1.2) : (ai ? 1.35 : 1.05);
+  if (flight.kind === 'attack') reach -= 0.25;
+  if (flight.kind === 'feint') reach += ai ? 0.0 : -0.35;
+  if (flight.kind === 'serve') reach += 0.1;
+  if (flight.kind === 'lob') reach += 0.35;
+  if (G.frozen[defTeam] > 0) reach -= 0.55;
+  var readHit = false;
+  if (defTeam === 1 && ai && flight.team === 0 && flight.kind === 'attack' && Math.abs(G.ema.course) > 0.25){
+    if ((flight.tz >= 0) === (G.ema.course >= 0)){ reach += 0.35; readHit = true; }
+  }
+  reach *= VSCALE;   // body-radius reach follows the 2/3 character size
+  if (d < reach) return { ok:true, btn: Math.random() < (ai ? 0.45 : 0.25) ? 'B' : 'A', via: readHit ? 'read' : 'cpu' };
+  if (d < reach + 0.6 * VSCALE && Math.random() < 0.4) return { ok:false, lob:true };
+  return { ok:false };
+}
+function onFlightArrive(f){
+  var b = sim.volley.ball;
+  b.x = f.tx; b.z = f.tz; b.y = 0.35;
+  if (f.meta && f.meta.out){ scorePoint(1 - f.team); return; }
+  if (f.kind === 'receive'){ startToss(f.team, !!f.meta.quick); return; }
+  if (f.kind === 'toss'){ startAttackPhase(f.team, !!f.meta.quick); return; }
+  if (f.kind === 'blocked'){
+    var att = 1 - f.team;
+    var back = P(att)[1];
+    if (dist2d(back.x, back.z, f.tx, f.tz) < 1.6 * VSCALE && Math.random() < 0.15){
+      fly('lob', att, b.x, b.z, 1.2, sideSign(f.team) * 6.4, clamp(-f.tz * 0.4, -3.6, 3.6), 1.0, 2.6, {});
+      setMsg('ブロックを拾った!', 1.2);
+    } else scorePoint(f.team);
+    return;
+  }
+  // serve / attack / feint / lob arrival -> defence
+  var defTeam = 1 - f.team;
+  var res = defenseCheck(defTeam, f);
+  if (res.ok){
+    if (res.via === 'read') lamp('scanLamp');
+    G.pendingReceive = null;
+    startReceive(defTeam, res.btn, f);
+  } else if (res.lob){
+    fly('lob', defTeam, b.x, b.z, 1.2, sideSign(f.team) * 6.6, clamp(-f.tz * 0.5 + (Math.random() * 2 - 1), -4, 4), 1.05, 2.7, {});
+    setMsg('粘って返した!', 1.1);
+  } else {
+    scorePoint(f.team);
+  }
+}
+function scorePoint(team){
+  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null;
+  G.score[team]++;
+  updateHud();
+  whistle();
+  setMsg((team === 0 ? S.own : S.opp) + ' ポイント!', 1.4);
+  var target = G.pointTarget || S.points;
+  if (G.score[team] >= target && Math.abs(G.score[0] - G.score[1]) >= 2){ endMatch(); return; }
+  G.serveTeam = team;
+  G.state = 'point'; G.phaseT = 1.5;
+}
+function endMatch(){
+  G.state = 'over';
+  var win = G.score[0] > G.score[1];
+  if (CUR.kind === 'gf'){ persist(); gfFaceEnd(win ? 0 : 1); return; }
+  if (win){
+    if (CUR.kind === 'ex') S.records.volley.ex = true;
+    if (S.opp !== S.own && S.records.volley.beaten.indexOf(S.opp) < 0){
+      S.records.volley.beaten.push(S.opp);
+    }
+  }
+  persist();
+  $('resultTitle').textContent = win ? (CUR.kind === 'ex' ? 'EX 制覇! — ' + S.opp + ' 完全版 撃破!' : 'WIN — ' + S.opp + ' 撃破!') : 'LOSE';
+  $('resultScore').textContent = S.own + ' ' + G.score[0] + ' — ' + G.score[1] + ' ' + S.opp +
+    '（' + oppCountry().name + '／' + oppRankEntry().label + '）';
+  $('resultOv').classList.add('show');
+  updateRecordLine();
+}
+function startRally(){
+  G.rally++;
+  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null;
+  G.frozen = [0, 0]; G.gatherT = 0;
+  resetPositions();
+  G.state = 'serve_wait';
+  G.serveTimer = G.serveTeam === 1 ? 1.15 + Math.random() * 0.5 : 0;
+  setMsg(G.serveTeam === 0 ? 'サーブ：Aでトス → Aで打つ' : oppCountry().name + ' のサーブ', 2.0);
+}
+function serveToss(){
+  G.state = 'serve_toss'; G.phaseT = 0;
+  beep(420, 0.06, null, 0.06);
+}
+function serveHit(byB){
+  var srv = P(G.serveTeam)[1];
+  var d = dirInput();
+  var q = byB ? 0.4 : 1 - Math.min(1, Math.abs(G.phaseT - 0.45) / 0.45);
+  var team = G.serveTeam;
+  var tx = sideSign(1 - team) * (6.0 + q * 2.2);
+  var tz = clamp(d.z * 3.4 + srv.tz * 0.3, -4.2, 4.2);
+  G.state = 'rally';
+  if (team === 1){ // CPU serve: fixed pattern target + error by rank
+    var rk = oppRankEntry();
+    tz = PATTERN_ATK[(G.rally + 2) % PATTERN_ATK.length] * 0.8;
+    if (Math.random() < (rk.id === 'weak' ? 0.12 : rk.id === 'normal' ? 0.09 : rk.id === 'strong' ? 0.06 : 0.04)){
+      fly('serve', 1, srv.x, srv.z, 2.2, 9.7, tz, 1.0, 2.2, { out:true });
+      setMsg('サーブミス!', 1.2);
+      return;
+    }
+  }
+  var weakServe = team === 0 && q < 0.3;   // mistimed player serve: flat arc that catches the net (net fault)
+  fly('serve', team, srv.x + sideSign(team) * 0.4, srv.z, 2.3, tx, tz, 1.05 - q * 0.3, weakServe ? 0.8 : 2.1, {});
+  beep(210, 0.09, null, 0.09);
+}
+
+/* ---------- input ---------- */
+var keys = { up:false, down:false, left:false, right:false };
+function dirInput(){
+  if (stick.mag > 0.35){
+    return { x: Math.abs(stick.x) < 0.3 ? 0 : (stick.x > 0 ? 1 : -1),
+             z: Math.abs(stick.z) < 0.3 ? 0 : (stick.z > 0 ? 1 : -1) };
+  }
+  return { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), z: (keys.down ? 1 : 0) - (keys.up ? 1 : 0) };
+}
+function moveInput(){
+  var r;
+  if (stick.mag > 0.12) r = { x: stick.x, z: stick.z };   // analog: direction + magnitude
+  else r = dirInput();
+  if (sim.side === 'A' && mode === 'hd'){
+    // Side A quarter-view camera: rotate screen-space input by CAM_YAW_A
+    // into world axes so the push direction matches the on-screen
+    // direction. (dirInput's discrete aim semantics stay screen-based.)
+    var c = Math.cos(CAM_YAW_A), s = Math.sin(CAM_YAW_A);
+    return { x: r.x * c + r.z * s, z: -r.x * s + r.z * c };
+  }
+  return r;
+}
+function frontGather(){
+  var f = P(0)[0];
+  f.tx = -0.85; f.tz = clamp(sim.volley.ball.z * 0.6, -3.4, 3.4);
+  G.gatherT = 1.3;
+  setMsg('前衛集合 — ブロック準備', 0.9);
+}
+function pressA(){
+  if (sim.side === 'B'){ hPressA(); return; }
+  ensureAudio();
+  if (drone.active){ endDrone(); return; }
+  if (G.state === 'serve_wait' && G.serveTeam === 0){ serveToss(); return; }
+  if (G.state === 'serve_toss' && G.serveTeam === 0){ G.state = 'rally'; serveHit(false); return; }
+  if (G.state !== 'rally') return;
+  var f = G.flight;
+  if (G.phase === 'attack'){
+    if (G.attackTeam === 0){ decidePlayerAttack('lob'); return; }
+    frontGather(); return;
+  }
+  if (!f) return;
+  if (f.team === 1 && (f.kind === 'serve' || f.kind === 'attack' || f.kind === 'feint' || f.kind === 'lob')){
+    if (sim.volley.ball.x > 0.4 && f.kind === 'attack'){ frontGather(); return; }
+    G.pendingReceive = { btn:'A', time:G.now };
+    return;
+  }
+  if (f.team === 1) frontGather();
+}
+function pressB(){
+  if (sim.side === 'B'){ hBtnBDown(); return; }
+  ensureAudio();
+  if (drone.active){ endDrone(); return; }
+  if (G.state === 'serve_toss' && G.serveTeam === 0){ G.state = 'rally'; serveHit(true); return; }
+  if (G.state !== 'rally') return;
+  var f = G.flight, d = dirInput();
+  if (G.phase === 'attack'){
+    if (G.attackTeam === 0){
+      var type = d.x > 0 ? 'aero' : d.x < 0 ? 'feint' : d.z !== 0 ? 'cross' : 'spike';
+      decidePlayerAttack(type);
+    } else {
+      jumpPlayer(P(0)[0], 0.9, 0.45);
+      G.preBlockT = G.now;
+      if (oppCountry().aiEnabled){
+        var rk = oppRankEntry();
+        G.ema.block = clamp(G.ema.block + (1 - G.ema.block) * rk.emaAlpha, 0, rk.emaClamp);
+      }
+    }
+    return;
+  }
+  if (!f) return;
+  if (f.team === 1 && (f.kind === 'attack' || f.kind === 'feint')){
+    var b = sim.volley.ball;
+    if (b.x > 0 && G.ctrl === P(0)[0]){
+      // block attempt at the net
+      jumpPlayer(G.ctrl, 0.95, 0.5);
+      G.preBlockT = G.now;
+      if (oppCountry().aiEnabled){
+        var rk2 = oppRankEntry();
+        G.ema.block = clamp(G.ema.block + (1 - G.ema.block) * rk2.emaAlpha, 0, rk2.emaClamp);
+      }
+      if (Math.abs(G.ctrl.z - f.tz) < 1.7 * VSCALE && Math.abs(G.ctrl.x) < 1.6 * VSCALE){
+        if (f.kind === 'feint'){
+          G.frozen[0] = 0.35;
+          lamp('readLamp');
+          setMsg('BYPASS — フェイントに跳ばされた!', 1.3);
+        } else if (Math.random() < 0.48 + (G.gatherT > 0 ? 0.14 : 0)){
+          startBlockedFlight(1);
+        } else setMsg('ブロック届かず', 0.8);
+      }
+      return;
+    }
+    G.pendingReceive = { btn:'B', time:G.now };
+    return;
+  }
+  if (f.team === 1){ G.pendingReceive = { btn:'B', time:G.now }; return; }
+  if (f.team === 0 && (f.kind === 'receive' || f.kind === 'toss') && d.x > 0 && Math.abs(sim.volley.ball.x) < 3.4){
+    // direct / 2-attack before the toss completes
+    var atk = P(0)[0];
+    G.ctrl = atk;
+    jumpPlayer(atk, 0.9, 0.45);
+    G.attackPoint = { x:-2.0, z: sim.volley.ball.z };
+    G.phase = 'attack'; G.attackTeam = 0;
+    decidePlayerAttack('direct');
+    return;
+  }
+}
+window.addEventListener('keydown', function(e){
+  var k = e.key;
+  if (k === 'ArrowUp' || k === 'w' || k === 'W'){ keys.up = true; e.preventDefault(); }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S'){ keys.down = true; e.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ keys.left = true; e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ keys.right = true; e.preventDefault(); }
+  else if (k === 'j' || k === 'J'){ if (!e.repeat) pressA(); }
+  else if (k === 'k' || k === 'K'){ if (!e.repeat) pressB(); }
+  else if (k === 'p' || k === 'P'){ if (!e.repeat) togglePause(); }
+});
+window.addEventListener('keyup', function(e){
+  var k = e.key;
+  if (k === 'ArrowUp' || k === 'w' || k === 'W') keys.up = false;
+  else if (k === 'ArrowDown' || k === 's' || k === 'S') keys.down = false;
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A') keys.left = false;
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') keys.right = false;
+  else if (k === 'k' || k === 'K'){ if (sim.side === 'B') hBtnBUp(); }
+});
+/* virtual stick: floating origin — touch point becomes the centre,
+   drag direction and tilt magnitude drive the controlled player */
+var stick = { active:false, id:null, cx:0, cy:0, x:0, z:0, mag:0 };
+window.__stick = stick;
+var stickZone = document.getElementById('stickZone');
+var stickBase = document.getElementById('stickBase');
+var stickKnob = document.getElementById('stickKnob');
+var STICK_R = 44;
+function stickShow(cx, cy){
+  var zr = stickZone.getBoundingClientRect();
+  stickBase.style.left = (cx - zr.left - 56) + 'px';
+  stickBase.style.top = (cy - zr.top - 56) + 'px';
+  stickBase.classList.add('on');
+}
+function stickMove(cx, cy){
+  var dx = cx - stick.cx, dy = cy - stick.cy;
+  var len = Math.sqrt(dx * dx + dy * dy);
+  var cl = Math.min(len, STICK_R);
+  var ux = len > 0 ? dx / len : 0, uy = len > 0 ? dy / len : 0;
+  stick.x = ux * (cl / STICK_R); stick.z = uy * (cl / STICK_R);
+  stick.mag = cl / STICK_R;
+  stickKnob.style.transform = 'translate(calc(-50% + ' + (ux * cl) + 'px), calc(-50% + ' + (uy * cl) + 'px))';
+}
+function stickEnd(){
+  stick.active = false; stick.id = null; stick.x = 0; stick.z = 0; stick.mag = 0;
+  stickBase.classList.remove('on');
+  stickBase.style.left = '32px'; stickBase.style.top = '32px';
+  stickKnob.style.transform = 'translate(-50%,-50%)';
+}
+stickZone.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  stick.active = true; stick.id = e.pointerId; stick.cx = e.clientX; stick.cy = e.clientY;
+  try { stickZone.setPointerCapture(e.pointerId); } catch(err){}
+  stickShow(e.clientX, e.clientY); stickMove(e.clientX, e.clientY);
+});
+stickZone.addEventListener('pointermove', function(e){
+  if (!stick.active || e.pointerId !== stick.id) return;
+  e.preventDefault(); stickMove(e.clientX, e.clientY);
+});
+['pointerup', 'pointercancel'].forEach(function(ev){
+  stickZone.addEventListener(ev, function(e){ if (e.pointerId === stick.id) stickEnd(); });
+});
+$('btnA').addEventListener('pointerdown', function(e){ e.preventDefault(); pressA(); });
+$('btnB').addEventListener('pointerdown', function(e){ e.preventDefault(); pressB(); });
+$('btnB').addEventListener('pointerup', function(){ if (sim.side === 'B') hBtnBUp(); });
+$('btnB').addEventListener('pointercancel', function(){ if (sim.side === 'B') hBtnBUp(); });
+$('btnB').addEventListener('pointerleave', function(){ if (sim.side === 'B') hBtnBUp(); });
+
+/* ---------- per-frame game step ---------- */
+function movePlayers(dt){
+  var d = dirInput();
+  sim.playersA.forEach(function(p){
+    if (p.jumpT > 0){
+      p.jumpT -= dt;
+      var u = clamp(1 - p.jumpT / p.jumpDur, 0, 1);
+      p.y = Math.sin(u * Math.PI) * p.jumpH;
+      if (p.jumpT <= 0) p.y = 0;
+    }
+    if (p === G.ctrl && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss') && G.frozen[0] <= 0){
+      var sp = 5.6;
+      var mi = moveInput();
+      p.x = clamp(p.x + mi.x * sp * dt, p.team === 0 ? -8.9 : 0.35, p.team === 0 ? -0.35 : 8.9);
+      p.z = clamp(p.z + mi.z * sp * dt, -4.4, 4.4);
+      p.tx = p.x; p.tz = p.z;
+      return;
+    }
+    var spd = p.team === 1 ? 4.3 * teamRank(1).speedMul : (teamAI(0) ? 4.3 : 4.0);
+    if (p.team === G.frozenTeam) spd = 0;
+    var dx = (p.tx !== undefined ? p.tx : p.baseX) - p.x, dz = (p.tz !== undefined ? p.tz : p.baseZ) - p.z;
+    var dd = Math.sqrt(dx*dx + dz*dz);
+    if (dd > 0.03){
+      var step = Math.min(dd, spd * dt);
+      p.x += dx / dd * step; p.z += dz / dd * step;
+    }
+  });
+}
+function gameStep(dt){
+  G.now += dt;
+  if (G.msgT > 0){ G.msgT -= dt; if (G.msgT <= 0) $('msg').textContent = ''; }
+  G.frozen[0] = Math.max(0, G.frozen[0] - dt);
+  G.frozen[1] = Math.max(0, G.frozen[1] - dt);
+  G.gatherT = Math.max(0, G.gatherT - dt);
+  G.frozenTeam = G.frozen[0] > 0 ? 0 : (G.frozen[1] > 0 ? 1 : -1);
+
+  if (G.state === 'drone' || G.state === 'over'){ movePlayers(dt); if (G.state === 'drone') ballAtServer(); return; }
+  if (G.state === 'point'){
+    G.phaseT -= dt; movePlayers(dt);
+    if (G.phaseT <= 0) startRally();
+    return;
+  }
+  if (G.state === 'serve_wait'){
+    movePlayers(dt); ballAtServer();
+    if (G.serveTeam === 1){
+      G.serveTimer -= dt;
+      if (G.serveTimer <= 0) serveToss();
+    }
+    return;
+  }
+  if (G.state === 'serve_toss'){
+    G.phaseT += dt;
+    var srv = P(G.serveTeam)[1];
+    var b = sim.volley.ball;
+    b.x = srv.x + sideSign(G.serveTeam) * 0.45; b.z = srv.z;
+    b.y = 1.05 + Math.sin(Math.min(1, G.phaseT / 0.6) * Math.PI) * 1.45;
+    movePlayers(dt);
+    if (G.serveTeam === 1 && G.phaseT >= 0.5){ G.state = 'rally'; serveHit(false); }
+    else if (G.serveTeam === 0 && G.phaseT > 0.95){ G.state = 'rally'; serveHit(true); }
+    return;
+  }
+  if (G.state !== 'rally'){ movePlayers(dt); return; }
+
+  // rally
+  if (G.phase === 'attack'){
+    G.phaseT -= dt;
+    var ab = sim.volley.ball;
+    ab.x = G.attackPoint.x; ab.z = G.attackPoint.z;
+    ab.y = (G.tossQuick ? 2.45 : 2.7) - Math.max(0, 0.35 - G.phaseT) * 1.2;
+    movePlayers(dt);
+    if (G.phaseT <= 0){
+      if (G.attackTeam === 1) decideCPUAttack();
+      else decidePlayerAttack('spike');
+    }
+    return;
+  }
+  var f = G.flight;
+  if (f){
+    f.t += dt / f.dur; f.elapsed += dt;
+    var u = Math.min(1, f.t);
+    var bb = sim.volley.ball;
+    bb.x = f.sx + (f.tx - f.sx) * u;
+    bb.z = f.sz + (f.tz - f.sz) * u;
+    bb.y = (1 - u) * f.sy + u * 0.35 + 4 * f.apex * u * (1 - u);
+    sim.volley.u = u;
+    // net fault: a ball crossing the centre plane lower than the tape
+    // (NET_TOP) within the posts catches the net and drops — point to the
+    // other team. Checked analytically at the crossing moment of the flight.
+    if (!f.netChecked && f.sx * f.tx < 0){
+      var uc = f.sx / (f.sx - f.tx);
+      if (u >= uc){
+        f.netChecked = true;
+        var zc = f.sz + (f.tz - f.sz) * uc;
+        var yc = (1 - uc) * f.sy + uc * 0.35 + 4 * f.apex * uc * (1 - uc);
+        if (Math.abs(zc) <= 3.15 && yc < NET_TOP){
+          var faultTeam = f.team;
+          G.flight = null;
+          bb.x = 0; bb.z = zc; bb.y = Math.max(0.4, yc - 0.2);   // drops at the flat net plane (x = 0)
+          sim.volley.land.x = bb.x; sim.volley.land.z = zc;
+          beep(120, 0.12, 'square', 0.09);
+          scorePoint(1 - faultTeam);
+          setMsg('ネット…!', 1.4);
+          movePlayers(dt);
+          return;
+        }
+      }
+    }
+    if (G.defPlan){
+      var dp = G.defPlan.player;
+      if (f.elapsed > G.defPlan.delay && dp !== G.ctrl){
+        dp.tx = f.tx + G.defPlan.errX; dp.tz = f.tz + G.defPlan.errZ;
+      }
+    }
+    if (G.blockPlan && u >= G.blockPlan.at){
+      var bp = G.blockPlan; G.blockPlan = null;
+      if (bp.success){ startBlockedFlight(0); movePlayers(dt); return; }
+    }
+    movePlayers(dt);
+    if (u >= 1){ var done = f; G.flight = null; onFlightArrive(done); }
+    return;
+  }
+  movePlayers(dt);
+}
+var ctrlRing = null;
+/* ============================ GAME LAYER: Side B ice hockey (Phase 2) ============================
+   GDD v1.1 §5: GK + 4 fielders (slots 0/2 defence-leaning, 1/3 attack-leaning),
+   3 periods x 90 s, NO icing. Tie after P3 -> penalty-shot shootout -> no-GK
+   overtime (golden goal). Cooling room (penalty box): a player's 3rd
+   connected body check on the carrier sends him off for 10 seconds
+   (team plays GK + 3); setting S.cooling, default ON (Phase 3).
+   Controls (Side B):
+     stick / arrows : skate (ice inertia; tilt = speed)
+     A (J / button) : with puck = pass (bank pass off the boards near the fence)
+                      without puck = switch controlled player
+                      own GK has the puck = release pass to a defender
+     B (K / button) : with puck = hold to charge, release = slap shot;
+                      quick tap = deke (feint)
+                      without puck = body check (lunge; inside the READ ring it can steal)
+   AI: only aiEnabled countries (the top 4) read plays, anticipate bank passes
+   and use EMA; the lower 3 skate fixed patterns only (no reads, no lamps).
+   The same rule applies to the player's own teammates. */
+var RINK = { bx: 9.5, bz: 5.22, goalX: 8.7, mouth: 1.12 };
+var READ_R = 1.25;
+var H = {
+  phase: 'idle',            // faceoff | play | goal | break | ps | ot | over
+  psSub: 'setup',           // setup | run | result (inside phase 'ps')
+  afterFaceoff: 'play',
+  score: [0, 0], period: 1, clock: 90, otClock: 0, atkDir: 1,
+  puck: { x: 0, z: 0, vx: 0, vz: 0, owner: null, passInfo: null, shotBy: -1, grace: 0, gracePlayer: null },
+  ctrl: null, faceT: 0, phaseT: 0, lastScorer: -1, goalCelebT: 0,
+  charging: false, charge: 0, chargePlayer: null, bHeld: false, bDownAt: 0,
+  ema: { shotZ: 0, shots: 0 }, ps: null, winner: -1,
+  debug: { lastBankPass: null, lastShotPower: 0, lastAimZ: 0 }
+};
+function HB(team){ return sim.playersB.filter(function(p){ return p.team === team; }); }
+function hFielder(team, slot){ return sim.playersB.filter(function(p){ return p.team === team && p.role === 'f' && p.slot === slot; })[0]; }
+function hGK(team){ return sim.playersB.filter(function(p){ return p.team === team && p.role === 'gk'; })[0]; }
+function hAtkDir(team){ return team === 0 ? H.atkDir : -H.atkDir; }
+function hGoalX(team){ return hAtkDir(team) * RINK.goalX; }
+function hOwnGoalX(team){ return -hGoalX(team); }
+function hRank(team){ return team === 1 ? (isExOpp() ? exRankEntry() : rankOf(hOppCountry())) : rankOf(hOwnCountry()); }
+function hArch(p){ return DATA.archetypes[p.arch] || DATA.archetypes.normal; }
+function hMaxSpeed(p){
+  if (p.role === 'gk') return 3.9;
+  var sp = 6.3 * (hArch(p).speed / 145);   // archetype speed: normal=145 is the base (tall x1.15, large x0.85)
+  if (p.team === 1) sp *= hRank(1).speedMul;
+  else if (S.own !== 'JPN') sp *= hRank(0).speedMul * 0.96;
+  return sp;
+}
+function fmtTime(s){ s = Math.max(0, s); var m = (s / 60) | 0, ss = (s % 60) | 0; return m + ':' + (ss < 10 ? '0' : '') + ss; }
+function hHud(){
+  var phaseTxt;
+  if (H.phase === 'ps' && H.ps) phaseTxt = 'PK戦 R' + H.ps.round + ' (' + H.ps.score[0] + '-' + H.ps.score[1] + ')';
+  else if (H.phase === 'ot') phaseTxt = '延長 OT ' + fmtTime(H.otClock);
+  else phaseTxt = 'P' + H.period + ' ' + fmtTime(H.clock);
+  $('hudInfo').textContent = S.own + ' ' + H.score[0] + ' — ' + H.score[1] + ' ' + S.opp + ' ｜ ' + phaseTxt;
+  window.__scoreTxt = S.own + ' ' + H.score[0] + '-' + H.score[1] + ' ' + S.opp + ' ' + phaseTxt;
+}
+
+/* ---------- setup / formation ---------- */
+function hSetupMatch(){
+  H.score = [0, 0]; H.period = 1; H.clock = HCFG.clock; H.otClock = 0; H.atkDir = 1;
+  H.winner = -1; H.ps = null; H.ema = { shotZ: 0, shots: 0 };
+  H.charging = false; H.charge = 0; H.chargePlayer = null; H.bHeld = false;
+  H.afterFaceoff = 'play';
+  var ownL = S.lineupB, oppL = hOppCountry().lineup;
+  sim.playersB.forEach(function(p){
+    p.arch = p.role === 'gk' ? 'normal' : (p.team === 0 ? ownL : oppL)[p.slot];
+    p.stun = 0; p.checkT = 0; p.checkCD = 0; p.shotT = 0; p.passT = 0; p.saveT = 0;
+    p.carryT = 0; p.decT = Math.random() * 0.3; p.chargeT = 0; p.dekeT = 0; p.dekeCD = 0;
+    p.parked = false; p.gkHoldT = 0; p.checkTarget = null; p.checkResolved = false;
+    p.checks = 0; p.penaltyT = 0; p.penaltyPending = false;
+  });
+  setHockeyTextures();
+  H.ctrl = hFielder(0, 1);
+  hPlaceFaceoff();
+  H.phase = 'faceoff'; H.faceT = 999;      // held until the drone view ends
+  hHud();
+}
+function hFaceoffPos(p){
+  var ad = hAtkDir(p.team), gx = hOwnGoalX(p.team);
+  if (p.role === 'gk') return [gx + ad * 0.55, 0];
+  switch (p.slot){
+    case 0: return [gx + ad * 2.7, -2.1];
+    case 2: return [gx + ad * 2.7, 2.1];
+    case 1: return [-ad * 0.55, p.team === 0 ? 0.3 : -0.3];
+    default: return [ad * 2.6, p.team === 0 ? -2.3 : 2.3];
+  }
+}
+function hPlaceFaceoff(){
+  sim.playersB.forEach(function(p){
+    if (p.parked) return;
+    var pos = hFaceoffPos(p);
+    p.x = pos[0]; p.z = pos[1]; p.vx = 0; p.vz = 0;
+    p.fx = hAtkDir(p.team); p.fz = 0;
+    p.baseX = pos[0]; p.baseZ = pos[1];
+  });
+  H.puck.x = 0; H.puck.z = 0; H.puck.vx = 0; H.puck.vz = 0;
+  H.puck.owner = null; H.puck.passInfo = null; H.puck.shotBy = -1; H.puck.grace = 0;
+}
+function hHomePos(p){
+  var ad = hAtkDir(p.team), gx = hOwnGoalX(p.team);
+  if (p.role === 'gk') return [gx + ad * 0.55, clamp(H.puck.z * 0.72, -1.05, 1.05)];
+  var sh = clamp(H.puck.x, -6, 6) * 0.32;
+  switch (p.slot){
+    case 0: return [gx + ad * 2.7 + sh * 0.4, -2.1 + H.puck.z * 0.18];
+    case 2: return [gx + ad * 2.7 + sh * 0.4, 2.1 + H.puck.z * 0.18];
+    case 1: return [gx + ad * 5.6 + sh * 0.6, 1.8 + H.puck.z * 0.22];
+    default: return [gx + ad * 5.6 + sh * 0.6, -1.8 + H.puck.z * 0.22];
+  }
+}
+function hDropPuck(){
+  // faceoff: the two centres (slot 1 of each team) contest the drop; the win
+  // probability shifts with their faceoff ability (tall +0.15 / normal 0 /
+  // large -0.15), e.g. tall vs large = 80% for the tall centre's team.
+  var c0 = hFielder(0, 1), c1 = hFielder(1, 1);
+  var p0 = 0.5 + (hArch(c0).faceoff - hArch(c1).faceoff);
+  var winner = Math.random() < p0 ? 0 : 1;
+  var w = hFielder(winner, 1);
+  if (!w || w.parked) w = hClosestFielder(winner, 0, 0, null);   // centre in the cooling room: next man takes the draw
+  H.puck.owner = w; w.carryT = 0; w.decT = 0.4;
+  if (winner === 0) H.ctrl = w;
+  whistle();
+  setMsg('FACE OFF!', 1.1);
+}
+
+/* ---------- skating physics ---------- */
+function hApplyDesired(p, dvx, dvz, dt){
+  var gliding = (dvx === 0 && dvz === 0);
+  var rate = gliding ? 0.9 : 3.1;                       // ice: slow stop, quick push-off
+  if (H.charging && H.chargePlayer === p) rate = 1.1;   // winding up a slap shot
+  if (p.dekeT > 0) rate = 6.0;
+  // hard turns bleed speed
+  var sp = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
+  if (sp > 2.5 && (dvx !== 0 || dvz !== 0)){
+    var dot = (p.vx * dvx + p.vz * dvz) / (sp * Math.sqrt(dvx * dvx + dvz * dvz) || 1);
+    if (dot < 0) rate *= 0.45;
+  }
+  var k = Math.min(1, dt * rate);
+  p.vx += (dvx - p.vx) * k;
+  p.vz += (dvz - p.vz) * k;
+}
+function hSkate(p, tx, tz, dt, speedScale){
+  var dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz);
+  var sp = hMaxSpeed(p) * (speedScale || 1);
+  var dvx = 0, dvz = 0;
+  if (d > 0.05){ var v = Math.min(sp, d * 2.4); dvx = dx / d * v; dvz = dz / d * v; }
+  hApplyDesired(p, dvx, dvz, dt);
+}
+function hIntegrate(p, dt){
+  p.x += p.vx * dt; p.z += p.vz * dt;
+  var mx = RINK.bx - 0.32, mz = RINK.bz - 0.32;
+  if (p.x > mx){ p.x = mx; p.vx = Math.min(0, p.vx); }
+  if (p.x < -mx){ p.x = -mx; p.vx = Math.max(0, p.vx); }
+  if (p.z > mz){ p.z = mz; p.vz = Math.min(0, p.vz); }
+  if (p.z < -mz){ p.z = -mz; p.vz = Math.max(0, p.vz); }
+  var sp = Math.sqrt(p.vx * p.vx + p.vz * p.vz);
+  if (sp > 0.7){
+    var tx2 = p.vx / sp, tz2 = p.vz / sp;
+    p.fx += (tx2 - p.fx) * 0.25; p.fz += (tz2 - p.fz) * 0.25;
+    var fl = Math.sqrt(p.fx * p.fx + p.fz * p.fz) || 1; p.fx /= fl; p.fz /= fl;
+  }
+}
+function hSeparate(dt){
+  var ps = sim.playersB;
+  for (var i = 0; i < ps.length; i++) for (var j = i + 1; j < ps.length; j++){
+    var a = ps[i], b = ps[j];
+    if (a.parked || b.parked) continue;
+    var dx = b.x - a.x, dz = b.z - a.z, d = Math.sqrt(dx * dx + dz * dz);
+    if (d > 0.01 && d < 0.52 * HSCALE){
+      var push = (0.52 * HSCALE - d) * 0.5;
+      a.x -= dx / d * push; a.z -= dz / d * push;
+      b.x += dx / d * push; b.z += dz / d * push;
+    }
+  }
+}
+
+/* ---------- puck actions ---------- */
+function hReleaseGrace(p){ H.puck.grace = 0.22; H.puck.gracePlayer = p; }
+function hPass(p, dirx, dirz){
+  var dl = Math.sqrt(dirx * dirx + dirz * dirz);
+  if (dl < 0.1){ dirx = p.fx; dirz = p.fz; dl = 1; }
+  dirx /= dl; dirz /= dl;
+  var mates = HB(p.team).filter(function(q){ return q !== p && q.role === 'f' && q.stun <= 0 && !q.parked; });
+  var best = null, bestScore = -1e9;
+  mates.forEach(function(q){
+    var vx = q.x - p.x, vz = q.z - p.z, vd = Math.sqrt(vx * vx + vz * vz) || 1;
+    var align = (vx * dirx + vz * dirz) / vd;
+    var score = align * 2 - vd * 0.03;
+    if (score > bestScore){ bestScore = score; best = q; }
+  });
+  if (!best) return;
+  H.puck.owner = null;
+  hReleaseGrace(p);
+  p.passT = 0.35;
+  var nearBoardZ = Math.abs(p.z) > 4.15, nearBoardX = Math.abs(p.x) > 8.35;
+  var outward = (nearBoardZ && dirz * Math.sign(p.z) > 0.25) || (nearBoardX && dirx * Math.sign(p.x) > 0.25);
+  var spd = 11.5, bank = false;
+  if (outward && bestScore < 1.15){
+    bank = true;   // bank pass: aim at the board point that reflects to the target
+    var ax, az;
+    if (nearBoardZ && (!nearBoardX || Math.abs(dirz) >= Math.abs(dirx))){
+      ax = (p.x + best.x) / 2; az = Math.sign(p.z) * RINK.bz;
+    } else {
+      ax = Math.sign(p.x) * RINK.bx; az = (p.z + best.z) / 2;
+    }
+    var adx = ax - p.x, adz = az - p.z, ad = Math.sqrt(adx * adx + adz * adz) || 1;
+    H.puck.vx = adx / ad * spd; H.puck.vz = adz / ad * spd;
+    H.debug.lastBankPass = { by: p.team, targetSlot: best.slot, bounced: false, received: false };
+  } else {
+    var lx = best.x + best.vx * 0.18 - p.x, lz = best.z + best.vz * 0.18 - p.z;
+    var ld = Math.sqrt(lx * lx + lz * lz) || 1;
+    H.puck.vx = lx / ld * spd; H.puck.vz = lz / ld * spd;
+  }
+  H.puck.x = p.x + dirx * 0.3; H.puck.z = p.z + dirz * 0.3;
+  H.puck.passInfo = { team: p.team, target: best, bank: bank, t: 0 };
+  H.puck.shotBy = -1;
+  beep(880, 0.04, 'square', 0.07);
+}
+function hShoot(p, power){
+  var gx = hGoalX(p.team);
+  var gk = hGK(1 - p.team);
+  var aimZ;
+  if (p === H.ctrl){
+    var mi = moveInput();
+    aimZ = Math.abs(mi.z) > 0.25 ? clamp(mi.z, -1, 1) * 0.95 : (gk.z >= p.z ? -0.8 : 0.8);
+  } else {
+    aimZ = clamp((gk.z >= 0 ? -0.78 : 0.78) + (Math.random() - 0.5) * 0.3, -1.0, 1.0);
+    if (hTeamAI(p.team) && Math.random() < 0.5) aimZ = clamp(-gk.z * 0.9, -1, 1);
+  }
+  var dx = gx - p.x, dz = aimZ - p.z, d = Math.sqrt(dx * dx + dz * dz) || 1;
+  var spd = (9 + power * 9.5) * hArch(p).shot;   // archetype shot power (large 1.2 / normal 1.0 / tall 0.85)
+  H.puck.owner = null;
+  hReleaseGrace(p);
+  H.puck.x = p.x + dx / d * 0.35; H.puck.z = p.z + dz / d * 0.35;
+  H.puck.vx = dx / d * spd; H.puck.vz = dz / d * spd;
+  H.puck.shotBy = p.team; H.puck.passInfo = null;
+  p.shotT = 0.4; p.chargeT = 0;
+  H.debug.lastShotPower = power; H.debug.lastAimZ = aimZ;
+  if (H.phase === 'ps' && H.ps) H.ps.shotTaken = true;
+  if (p === H.ctrl && hTeamAI(1)){
+    var rk1 = hRank(1);   // EMA: the top-4 opponent learns the player's favourite side
+    H.ema.shotZ = clamp(H.ema.shotZ + (Math.sign(aimZ) - H.ema.shotZ) * rk1.emaAlpha, -rk1.emaClamp, rk1.emaClamp);
+    H.ema.shots++;
+  }
+  beep(150, 0.1, 'square', 0.16);
+  if (navigator.vibrate) navigator.vibrate(8);
+}
+function hDeke(p){
+  if (p.dekeCD > 0 || H.puck.owner !== p) return;
+  var mi = (p === H.ctrl) ? moveInput() : { x: p.fx, z: p.fz };
+  var useMi = Math.abs(mi.x) + Math.abs(mi.z) > 0.1;
+  var dx = useMi ? mi.x : p.fx, dz = useMi ? mi.z : p.fz;
+  var dl = Math.sqrt(dx * dx + dz * dz) || 1;
+  p.vx = dx / dl * 8.6; p.vz = dz / dl * 8.6;
+  p.dekeT = 0.38; p.dekeCD = 0.85;
+  beep(520, 0.06, 'square', 0.08);
+}
+function hTryCheck(p, target){
+  if (!target || target.team === p.team || p.checkCD > 0 || p.stun > 0) return;
+  p.checkT = 0.3; p.checkCD = 1.0;
+  var dx = target.x - p.x, dz = target.z - p.z, d = Math.sqrt(dx * dx + dz * dz) || 1;
+  p.vx = dx / d * 9.2; p.vz = dz / d * 9.2;
+  p.checkTarget = target; p.checkResolved = false;
+  beep(110, 0.08, 'sawtooth', 0.12);
+}
+/* ---------- cooling room (penalty box, Phase 3) ----------
+   A connected body check on the puck carrier is counted per player. The
+   3rd one sends the checker to the cooling room for 10 seconds; his team
+   plays a man short (GK + 3). Setting: S.cooling (default ON). */
+var SLOT_MARK = ['①','②','③','④'];
+function hRegisterCheck(p){
+  if (!S.cooling || p.role === 'gk') return;
+  p.checks = (p.checks || 0) + 1;
+  if (p.checks >= 3){ p.checks = 0; p.penaltyPending = true; }
+}
+function hSendCooling(p){
+  if (p.role === 'gk' || p.parked) return;
+  p.penaltyPending = false;
+  p.penaltyT = 10; p.parked = true;
+  p.vx = 0; p.vz = 0; p.checkT = 0; p.chargeT = 0;
+  if (H.puck.owner === p){ H.puck.owner = null; H.puck.passInfo = null; }
+  if (H.charging && H.chargePlayer === p){ H.charging = false; H.chargePlayer = null; H.charge = 0; $('chargeBar').style.display = 'none'; }
+  p.x = 0; p.z = (p.team === 0 ? 1 : -1) * (RINK.bz + 0.85);   // cooling room: just outside the centre boards
+  if (H.ctrl === p){
+    var nxt = hClosestFielder(0, H.puck.x, H.puck.z, p);
+    if (nxt) H.ctrl = nxt;
+  }
+  setMsg('冷却室! ' + (p.team === 0 ? S.own : S.opp) + ' ' + SLOT_MARK[p.slot] + ' チェック過多 — 10秒退場', 2.4);
+  beep(180, 0.25, 'sawtooth', 0.15);
+  updatePenaltyInfo();
+}
+function hReturnFromCooling(p){
+  p.penaltyT = 0; p.parked = false; p.penaltyPending = false;
+  var hp = hHomePos(p);
+  p.x = hp[0]; p.z = hp[1]; p.vx = 0; p.vz = 0;
+  setMsg((p.team === 0 ? S.own : S.opp) + ' ' + SLOT_MARK[p.slot] + ' 復帰!', 1.2);
+  beep(520, 0.08, 'square', 0.08);
+  updatePenaltyInfo();
+}
+function updatePenaltyInfo(){
+  var el = $('penaltyInfo');
+  if (!el) return;
+  var parts = [];
+  sim.playersB.forEach(function(p){
+    if (p.penaltyT > 0) parts.push((p.team === 0 ? S.own : S.opp) + ' ' + SLOT_MARK[p.slot] + ' あと ' + Math.ceil(p.penaltyT) + '秒');
+  });
+  el.textContent = parts.length ? '冷却室 COOLING ROOM：' + parts.join(' ／ ') : '';
+  el.style.display = parts.length ? 'block' : 'none';
+}
+function hResolveChecks(){
+  sim.playersB.forEach(function(p){
+    if (p.checkT <= 0 || p.checkResolved) return;
+    var t = p.checkTarget;
+    if (!t || H.puck.owner !== t){ p.checkResolved = true; return; }
+    var d = dist2d(p.x, p.z, t.x, t.z);
+    if (d < 0.72 * HSCALE){
+      p.checkResolved = true;
+      hRegisterCheck(p);
+      var prob = 0.5 + (hArch(p).check - hArch(t).check) * 0.33 + (p === H.ctrl && d < READ_R ? 0.18 : 0);   // body-check strength: large 1.25 / normal 1.0 / tall 0.85
+      if (t.dekeT > 0) prob -= 0.55;
+      if (Math.random() < prob){
+        H.puck.owner = null;
+        H.puck.vx = t.vx * 0.3 + (Math.random() - 0.5) * 2;
+        H.puck.vz = t.vz * 0.3 + (Math.random() - 0.5) * 2;
+        H.puck.passInfo = null; H.puck.shotBy = -1;
+        hReleaseGrace(t);
+        t.stun = 0.95; t.carryT = 0; t.chargeT = 0;
+        if (H.charging && H.chargePlayer === t){ H.charging = false; H.chargePlayer = null; H.charge = 0; }
+        beep(80, 0.18, 'sawtooth', 0.22);
+        if (navigator.vibrate) navigator.vibrate(25);
+      } else {
+        p.stun = 0.45;
+      }
+      if (p.penaltyPending) hSendCooling(p);
+    }
+  });
+}
+
+/* ---------- goalkeeper ---------- */
+function hControlGK(gk, dt){
+  var team = gk.team, gx = hOwnGoalX(team) + hAtkDir(team) * 0.55;
+  var tz;
+  if (H.phase === 'ps' && H.psSub === 'run' && H.ps && H.ps.turn === 1 && team === 0){
+    var mi = moveInput();
+    tz = clamp(mi.z * 1.3, -1.3, 1.3);              // shootout: the player guards the goal
+  } else {
+    tz = clamp(H.puck.z * 0.74, -1.08, 1.08);
+    if (team === 1 && hTeamAI(1) && H.ema.shots > 0){
+      var rk = hRank(1);
+      tz = clamp(tz + H.ema.shotZ * 0.34 * rk.emaClamp, -1.15, 1.15);   // EMA shift
+    }
+  }
+  gk.vx = clamp((gx - gk.x) * 4, -4.4, 4.4);
+  gk.vz = clamp((tz - gk.z) * 4.5, -4.0, 4.0);
+  gk.fx = hAtkDir(team); gk.fz = 0;
+  if (H.puck.owner === gk){
+    gk.gkHoldT += dt;
+    if (gk.gkHoldT > 0.85 && (H.phase === 'play' || H.phase === 'ot')){
+      gk.gkHoldT = 0;
+      var mates = HB(team).filter(function(q){ return q.role === 'f' && q.stun <= 0; });
+      var m = mates[(Math.random() * mates.length) | 0];
+      if (m){
+        H.puck.owner = null;
+        hReleaseGrace(gk);
+        var lx = m.x - gk.x, lz = m.z - gk.z, ld = Math.sqrt(lx * lx + lz * lz) || 1;
+        H.puck.vx = lx / ld * 8; H.puck.vz = lz / ld * 8;
+        H.puck.passInfo = { team: team, target: m, bank: false, t: 0 };
+        H.puck.shotBy = -1;
+      }
+    }
+  } else gk.gkHoldT = 0;
+}
+function hGKSave(gk){
+  var pk = H.puck;
+  var spd = Math.sqrt(pk.vx * pk.vx + pk.vz * pk.vz);
+  if (spd < 4.2){ H.puck.owner = gk; gk.gkHoldT = 0; pk.shotBy = -1; return; }   // cover
+  gk.saveT = 0.55;
+  gk.saveDir = pk.z >= gk.z ? 1 : -1;
+  pk.vx = -pk.vx * 0.42;
+  pk.vz = (pk.z - gk.z) * 3.4 + (Math.random() - 0.5) * 2;
+  if (pk.shotBy === 0 && gk.team === 1 && hTeamAI(1) && Math.abs(H.ema.shotZ) > 0.3) lamp('scanLamp');
+  pk.shotBy = -1; pk.passInfo = null;
+  beep(240, 0.09, 'square', 0.13);
+}
+
+/* ---------- puck physics ---------- */
+function hBankBounce(){
+  if (H.puck.passInfo && H.puck.passInfo.bank && H.debug.lastBankPass) H.debug.lastBankPass.bounced = true;
+  beep(1200, 0.02, 'square', 0.035);
+}
+function hPuckStep(dt){
+  var pk = H.puck;
+  if (pk.owner){
+    var o = pk.owner;
+    pk.x = o.x + o.fx * 0.45 * HSCALE; pk.z = o.z + o.fz * 0.45 * HSCALE;
+    pk.vx = o.vx; pk.vz = o.vz;
+    return;
+  }
+  var prevX = pk.x;
+  pk.x += pk.vx * dt; pk.z += pk.vz * dt;
+  var fr = Math.exp(-0.5 * dt);
+  pk.vx *= fr; pk.vz *= fr;
+  if (Math.abs(pk.vx) < 0.04) pk.vx = 0;
+  if (Math.abs(pk.vz) < 0.04) pk.vz = 0;
+  // goalkeeper saves / covers (before the goal-line test: the GK stands in front)
+  for (var ti = 0; ti < 2; ti++){
+    var gk = hGK(ti);
+    if (gk.parked) continue;
+    var toward = (hOwnGoalX(ti) - pk.x) * pk.vx > 0;
+    if (toward && Math.abs(pk.x - gk.x) < 0.8 * HSCALE && Math.abs(pk.z - gk.z) < 1.02 * HSCALE){ hGKSave(gk); break; }
+  }
+  if (pk.owner) return;   // covered by the GK
+  // goals: crossing the line inside the mouth
+  var inPlay = (H.phase === 'play' || H.phase === 'ot' || (H.phase === 'ps' && H.psSub === 'run'));
+  if (inPlay && Math.abs(pk.z) < RINK.mouth){
+    if (prevX <= RINK.goalX && pk.x > RINK.goalX){ hOnGoal(H.atkDir === 1 ? 0 : 1); return; }
+    if (prevX >= -RINK.goalX && pk.x < -RINK.goalX){ hOnGoal(H.atkDir === 1 ? 1 : 0); return; }
+  }
+  // boards (bank passes live here)
+  if (pk.z > RINK.bz){ pk.z = RINK.bz; pk.vz = -Math.abs(pk.vz) * 0.82; hBankBounce(); }
+  if (pk.z < -RINK.bz){ pk.z = -RINK.bz; pk.vz = Math.abs(pk.vz) * 0.82; hBankBounce(); }
+  if (pk.x > RINK.bx){ pk.x = RINK.bx; pk.vx = -Math.abs(pk.vx) * 0.82; hBankBounce(); }
+  if (pk.x < -RINK.bx){ pk.x = -RINK.bx; pk.vx = Math.abs(pk.vx) * 0.82; hBankBounce(); }
+  // pickups
+  var bestP = null, bestD = 0.62 * HSCALE;
+  sim.playersB.forEach(function(p){
+    if (p.stun > 0 || p.parked) return;
+    if (pk.grace > 0 && pk.gracePlayer === p) return;
+    var d = dist2d(p.x, p.z, pk.x, pk.z);
+    if (d < bestD){ bestD = d; bestP = p; }
+  });
+  if (bestP){
+    var wasPass = pk.passInfo;
+    pk.owner = bestP; bestP.carryT = 0; bestP.decT = 0.15;
+    pk.passInfo = null; pk.shotBy = -1;
+    if (wasPass && wasPass.bank && wasPass.target === bestP && H.debug.lastBankPass) H.debug.lastBankPass.received = true;
+    if (wasPass && wasPass.team === 0 && bestP.team === 1 && hTeamAI(1)) lamp('scanLamp');   // read & intercepted
+    if (bestP.team === 0 && bestP.role === 'f' && (H.phase === 'play' || H.phase === 'ot')) H.ctrl = bestP;
+  }
+}
+
+/* ---------- AI helpers ---------- */
+function hClosestFielder(team, x, z, exclude){
+  var best = null, bd = 1e9;
+  HB(team).forEach(function(q){
+    if (q.role !== 'f' || q === exclude || q.stun > 0 || q.parked) return;
+    var d = dist2d(q.x, q.z, x, z);
+    if (d < bd){ bd = d; best = q; }
+  });
+  return best;
+}
+function hNearestOpp(p){
+  var best = null, bd = 1e9;
+  HB(1 - p.team).forEach(function(q){
+    if (q.role !== 'f') return;
+    var d = dist2d(p.x, p.z, q.x, q.z);
+    if (d < bd){ bd = d; best = q; }
+  });
+  return best ? { p: best, d: bd } : null;
+}
+function hBestPassTarget(p){
+  var best = null, bs = -1e9;
+  HB(p.team).forEach(function(q){
+    if (q === p || q.role !== 'f' || q.stun > 0 || q.parked) return;
+    var no = hNearestOpp(q);
+    var open = no ? no.d : 5;
+    var fwd = (q.x - p.x) * hAtkDir(p.team);
+    var s = open * 1.4 + fwd * 0.5 - dist2d(p.x, p.z, q.x, q.z) * 0.12;
+    if (s > bs){ bs = s; best = q; }
+  });
+  return best;
+}
+function hInterceptPoint(p, pk){
+  var t = clamp(dist2d(p.x, p.z, pk.x, pk.z) / Math.max(2.5, hMaxSpeed(p)), 0, 1.1);
+  var ix = pk.x + pk.vx * t, iz = pk.z + pk.vz * t;
+  if (iz > RINK.bz) iz = 2 * RINK.bz - iz;          // one board bounce (bank passes)
+  if (iz < -RINK.bz) iz = -2 * RINK.bz + iz;
+  if (ix > RINK.bx) ix = 2 * RINK.bx - ix;
+  if (ix < -RINK.bx) ix = -2 * RINK.bx + ix;
+  return [clamp(ix, -RINK.bx, RINK.bx), clamp(iz, -RINK.bz, RINK.bz)];
+}
+
+/* ---------- CPU / teammate control ---------- */
+function hControlCPU(p, dt){
+  if (p.role === 'gk'){ hControlGK(p, dt); return; }
+  if (p.stun > 0){ hApplyDesired(p, 0, 0, dt); return; }
+  var team = p.team, pk = H.puck, carrier = pk.owner;
+  var ai = hTeamAI(team), rk = hRank(team);
+  var home = hHomePos(p);
+  p.decT -= dt;
+  if (carrier === p){
+    if (p.chargeT > 0){
+      p.chargeT -= dt;
+      hSkate(p, p.x, p.z, dt, 0.22);
+      if (p.chargeT <= 0){ H.charging = false; H.chargePlayer = null; hShoot(p, 0.55 + Math.random() * 0.4); }
+      return;
+    }
+    var gx = hGoalX(team);
+    var weave = Math.sin(performance.now() / 480 + p.phase) * (ai ? 0.9 : 0.25);
+    var tx = gx, tz = clamp(pk.z * 0.35 + weave, -1.6, 1.6);
+    if (p.decT <= 0){
+      p.decT = 0.28;
+      var dg = Math.abs(gx - p.x);
+      var nOpp = hNearestOpp(p);
+      var passed = false;
+      if (team === 0 && H.ctrl && H.ctrl !== p){
+        var noC = hNearestOpp(H.ctrl);   // fixed pattern: feed the human player when open
+        if (noC && noC.d > 2.1 && Math.random() < (ai ? 0.7 : 0.92)){
+          hPass(p, H.ctrl.x - p.x, H.ctrl.z - p.z); passed = true;
+        }
+      }
+      if (!passed){
+        if (dg < 6.2 && Math.random() < 0.75){
+          p.chargeT = 0.4 + Math.random() * 0.35;
+          H.charging = true; H.chargePlayer = p; H.charge = 0.45;
+        } else if (nOpp && nOpp.d < 1.8){
+          if (ai && Math.random() < 0.4) hDeke(p);
+          else { var mt = hBestPassTarget(p); if (mt) hPass(p, mt.x - p.x, mt.z - p.z); }
+        } else if (p.carryT > 2.4 && Math.random() < 0.35){
+          var mt2 = hBestPassTarget(p); if (mt2) hPass(p, mt2.x - p.x, mt2.z - p.z);
+        }
+      }
+      if (H.puck.owner !== p) return;
+    }
+    hSkate(p, tx, tz, dt, 1); return;
+  }
+  if (carrier && carrier.team === team){
+    hSkate(p, home[0] + hAtkDir(team) * 1.1, home[1], dt, 0.92); return;
+  }
+  if (carrier && carrier.team !== team){
+    var presser = hClosestFielder(team, carrier.x, carrier.z, null);
+    if (presser === p){
+      var lead = ai ? 0.32 : 0.12;
+      var dc = dist2d(p.x, p.z, carrier.x, carrier.z);
+      if (dc < 1.05 && p.checkCD <= 0 && p.decT <= 0){
+        p.decT = 0.3;
+        var cp = team === 1 ? (0.3 + rk.reactDelay * 0.2) : 0.42;
+        if (Math.random() < cp) hTryCheck(p, carrier);
+      }
+      hSkate(p, carrier.x + carrier.vx * lead, carrier.z + carrier.vz * lead, dt, 1); return;
+    }
+    hSkate(p, hOwnGoalX(team) * 0.35 + pk.x * 0.5 + home[0] * 0.15, home[1] * 0.7 + pk.z * 0.3, dt, 0.95);
+    return;
+  }
+  // loose puck
+  if (pk.passInfo && pk.passInfo.team === team){
+    if (pk.passInfo.target === p){
+      var ip = hInterceptPoint(p, pk);
+      hSkate(p, ip[0], ip[1], dt, 1); return;
+    }
+    hSkate(p, home[0], home[1], dt, 0.9); return;   // non-targets hold their lanes
+  }
+  var chaser = hClosestFielder(team, pk.x, pk.z, null);
+  if (chaser === p){
+    var ip3 = ai ? hInterceptPoint(p, pk) : [pk.x, pk.z];   // reads (incl. bank) only for aiEnabled
+    hSkate(p, ip3[0], ip3[1], dt, 1); return;
+  }
+  if (pk.passInfo && pk.passInfo.team !== team && ai){
+    var ip2 = hInterceptPoint(p, pk);               // anticipate the opponent's pass
+    hSkate(p, ip2[0], ip2[1], dt, 0.9); return;
+  }
+  hSkate(p, home[0], home[1], dt, 0.9);
+}
+
+/* ---------- human control ---------- */
+function hControlPlayer(dt){
+  var c = H.ctrl;
+  if (!c || c.role === 'gk') return;
+  var mi = moveInput();
+  var sp = hMaxSpeed(c);
+  var ml = Math.sqrt(mi.x * mi.x + mi.z * mi.z);
+  if (ml > 1){ mi = { x: mi.x / ml, z: mi.z / ml }; }
+  var dvx = mi.x * sp, dvz = mi.z * sp;
+  if (H.charging && H.chargePlayer === c){ dvx *= 0.3; dvz *= 0.3; }
+  hApplyDesired(c, dvx, dvz, dt);
+}
+function hPressA(){
+  ensureAudio();
+  if (drone.active){ endDrone(); return; }
+  if (G.state !== 'hockey' || G.userPaused || H.phase === 'ps') return;
+  var c = H.ctrl;
+  if (!c) return;
+  if (H.puck.owner === c){
+    var mi = moveInput();
+    if (Math.abs(mi.x) + Math.abs(mi.z) > 0.15) hPass(c, mi.x, mi.z);
+    else hPass(c, c.fx, c.fz);
+  } else if (H.puck.owner && H.puck.owner.team === 0 && H.puck.owner.role === 'gk'){
+    H.puck.owner.gkHoldT = 1;   // release the GK's pass right away
+  } else {
+    var nxt = hClosestFielder(0, H.puck.x, H.puck.z, c);
+    if (nxt && nxt !== c){ H.ctrl = nxt; beep(700, 0.03, 'square', 0.06); }
+  }
+}
+function hBtnBDown(){
+  ensureAudio();
+  if (drone.active){ endDrone(); return; }
+  if (G.state !== 'hockey' || G.userPaused) return;
+  if (H.bHeld) return;
+  H.bHeld = true; H.bDownAt = performance.now();
+  if (H.phase === 'ps' && H.ps && H.ps.turn === 1) return;   // shootout defence: stick only
+  var c = H.ctrl;
+  if (!c || c.role === 'gk') return;
+  if (H.puck.owner === c){
+    H.charging = true; H.chargePlayer = c; H.charge = 0;
+  } else {
+    var carrier = H.puck.owner;
+    if (carrier && carrier.team === 1 && dist2d(c.x, c.z, carrier.x, carrier.z) < 2.6) hTryCheck(c, carrier);
+  }
+}
+function hBtnBUp(){
+  if (!H.bHeld) return;
+  H.bHeld = false;
+  if (G.state === 'hockey' && H.charging && H.chargePlayer === H.ctrl && H.puck.owner === H.ctrl){
+    var held = (performance.now() - H.bDownAt) / 1000;
+    if (held < 0.22) hDeke(H.ctrl);
+    else hShoot(H.ctrl, Math.max(0.25, H.charge));
+  }
+  H.charging = false; H.chargePlayer = null; H.charge = 0;
+  $('chargeBar').style.display = 'none';
+}
+
+/* ---------- goals / periods / endings ---------- */
+function hOnGoal(scorer){
+  H.score[scorer]++;
+  H.lastScorer = scorer; H.goalCelebT = 2.2;
+  H.puck.owner = null; H.puck.vx = 0; H.puck.vz = 0;
+  whistle(); beep(660, 0.12, 'square', 0.15); beep(880, 0.16, 'square', 0.15);
+  if (navigator.vibrate) navigator.vibrate(40);
+  if (H.phase === 'ps'){ hPSAttemptEnd(true); hHud(); return; }
+  if (H.phase === 'ot'){ hEndMatch(scorer); return; }
+  setMsg('GOAL! ' + (scorer === 0 ? S.own : S.opp), 2.2);
+  H.phase = 'goal'; H.phaseT = 2.4;
+  hHud();
+}
+function hEndMatch(winner){
+  H.phase = 'over'; H.winner = winner;
+  G.state = 'over';
+  $('chargeBar').style.display = 'none';
+  var win = winner === 0;
+  if (CUR.kind === 'gf'){ persist(); gfFaceEnd(win ? 0 : 1); return; }
+  if (win){
+    if (CUR.kind === 'ex') S.records.hockey.ex = true;
+    if (S.opp !== S.own && S.records.hockey.beaten.indexOf(S.opp) < 0) S.records.hockey.beaten.push(S.opp);
+  }
+  persist();
+  $('resultTitle').textContent = win ? (CUR.kind === 'ex' ? 'EX 制覇! — ' + S.opp + ' 完全版 撃破!' : 'WIN — ' + S.opp + ' 撃破!') : 'LOSE';
+  $('resultScore').textContent = S.own + ' ' + H.score[0] + ' — ' + H.score[1] + ' ' + S.opp +
+    '（' + hOppCountry().name + '／' + hRank(1).label + '）' +
+    (H.ps ? ' PK戦 ' + H.ps.score[0] + ' — ' + H.ps.score[1] : '');
+  $('resultOv').classList.add('show');
+  updateRecordLine();
+  whistle();
+  hHud();
+}
+
+/* ---------- penalty-shot shootout / overtime ---------- */
+function hStartPS(){
+  sim.playersB.forEach(function(p){ if (p.role === 'f'){ p.parked = false; p.penaltyT = 0; p.penaltyPending = false; } });
+  updatePenaltyInfo();
+  H.ps = { turn: 0, round: 1, score: [0, 0], taken: [0, 0], result: null, t: 0, shotTaken: false, shooter: null, gk: null };
+  H.phase = 'ps';
+  whistle();
+  setMsg('同点! ペナルティショット合戦', 2.6);
+  hPSSetup();
+}
+function hPSSetup(){
+  var ps = H.ps;
+  ps.result = null; ps.shotTaken = false;
+  H.psSub = 'setup'; H.phaseT = 1.6;
+  var shooter = hFielder(ps.turn, 3);
+  var gk = hGK(1 - ps.turn);
+  ps.shooter = shooter; ps.gk = gk;
+  sim.playersB.forEach(function(p){
+    p.vx = 0; p.vz = 0; p.stun = 0; p.checkT = 0; p.chargeT = 0;
+    if (p === shooter){ p.x = 0; p.z = 0; p.fx = hAtkDir(ps.turn); p.fz = 0; }
+    else if (p === gk){ p.x = hOwnGoalX(1 - ps.turn) + hAtkDir(1 - ps.turn) * 0.55; p.z = 0; p.fx = hAtkDir(1 - ps.turn); p.fz = 0; }
+    else {
+      p.x = -6 + ((p.slot + 1) % 5) * 2.6 + (p.team === 1 ? 0.9 : 0);
+      p.z = p.team === 0 ? -4.85 : 4.85;
+      p.fx = 0; p.fz = p.team === 0 ? 1 : -1;
+    }
+  });
+  H.puck.owner = shooter; H.puck.x = shooter.x; H.puck.z = 0;
+  H.puck.passInfo = null; H.puck.shotBy = -1; H.puck.grace = 0;
+  H.ctrl = ps.turn === 0 ? shooter : hGK(0);
+  setMsg('PENALTY SHOT — ' + (ps.turn === 0 ? S.own : S.opp) + ' の攻撃', 1.8);
+  hHud();
+}
+function hPSAttemptEnd(goal){
+  if (H.psSub !== 'run') return;
+  var ps = H.ps;
+  if (goal) ps.score[ps.turn]++;
+  ps.taken[ps.turn]++;
+  ps.result = goal;
+  H.psSub = 'result'; H.phaseT = 1.7;
+  setMsg(goal ? 'GOAL!' : 'SAVE! セーブ', 1.6);
+  if (goal) whistle(); else beep(300, 0.12, 'square', 0.14);
+  hHud();
+}
+function hPSNext(){
+  var ps = H.ps;
+  if (ps.taken[0] === ps.taken[1] && ps.taken[0] >= 3 && ps.score[0] !== ps.score[1]){
+    hEndMatch(ps.score[0] > ps.score[1] ? 0 : 1); return;
+  }
+  if (ps.taken[0] >= 6 && ps.taken[1] >= 6 && ps.score[0] === ps.score[1]){ hStartOT(); return; }
+  if (ps.turn === 1) ps.round++;
+  ps.turn = 1 - ps.turn;
+  hPSSetup();
+}
+function hStartOT(){
+  H.phase = 'ot'; H.otClock = 0; H.afterFaceoff = 'ot';
+  setMsg('延長戦 — GKなし・ゴールデンゴール', 3);
+  sim.playersB.forEach(function(p){
+    if (p.role === 'gk'){
+      p.parked = true;
+      p.x = p.team === 0 ? -9.1 : 9.1; p.z = p.team === 0 ? -4.6 : 4.6;
+      p.vx = 0; p.vz = 0;
+    }
+  });
+  hPlaceFaceoff();
+  H.ctrl = hFielder(0, 1);
+  H.phase = 'faceoff'; H.faceT = 1.3;
+}
+function hPStep(dt){
+  var ps = H.ps;
+  if (H.psSub === 'setup'){
+    H.phaseT -= dt;
+    sim.playersB.forEach(function(p){ hIntegrate(p, dt); });
+    hPuckStep(dt);
+    if (H.phaseT <= 0){ H.psSub = 'run'; ps.t = 14; setMsg(ps.turn === 0 ? 'シュート!' : '守れ!', 1.2); }
+    return;
+  }
+  if (H.psSub === 'result'){
+    H.phaseT -= dt;
+    sim.playersB.forEach(function(p){ hIntegrate(p, dt); });
+    hPuckStep(dt);
+    if (H.phaseT <= 0) hPSNext();
+    return;
+  }
+  ps.t -= dt;
+  var shooter = ps.shooter, gk = ps.gk;
+  if (ps.turn === 0){
+    hControlPlayer(dt);
+    hControlGK(gk, dt);
+  } else {
+    var gx = hGoalX(1);
+    var wz = Math.sin(performance.now() / 300) * (hTeamAI(1) ? 0.85 : 0.3);
+    hSkate(shooter, gx - hAtkDir(1) * 0.4, wz, dt, 0.72);
+    if (!ps.shotTaken && Math.abs(shooter.x - gx) < 3.3) hShoot(shooter, 0.8);
+    H.ctrl = hGK(0);
+    hControlGK(hGK(0), dt);
+  }
+  hIntegrate(shooter, dt); hIntegrate(gk, dt);
+  hPuckStep(dt);
+  if (H.psSub === 'run'){
+    var pk = H.puck;
+    if (pk.owner === gk) hPSAttemptEnd(false);
+    else if (ps.shotTaken && !pk.owner && Math.sqrt(pk.vx * pk.vx + pk.vz * pk.vz) < 0.9) hPSAttemptEnd(false);
+    else if (ps.t <= 0) hPSAttemptEnd(false);
+  }
+}
+
+/* ---------- per-frame hockey step ---------- */
+function hockeyStep(dt){
+  if (G.msgT > 0){ G.msgT -= dt; if (G.msgT <= 0) $('msg').textContent = ''; }
+  if (H.goalCelebT > 0) H.goalCelebT -= dt;
+  var inDrone = G.state === 'drone';
+  sim.playersB.forEach(function(p){
+    if (p.stun > 0) p.stun -= dt;
+    if (p.checkT > 0) p.checkT -= dt;
+    if (p.checkCD > 0) p.checkCD -= dt;
+    if (p.shotT > 0) p.shotT -= dt;
+    if (p.passT > 0) p.passT -= dt;
+    if (p.saveT > 0) p.saveT -= dt;
+    if (p.dekeT > 0) p.dekeT -= dt;
+    if (p.dekeCD > 0) p.dekeCD -= dt;
+    if (H.puck.owner === p) p.carryT += dt;
+  });
+  if (H.puck.grace > 0) H.puck.grace -= dt;
+  sim.playersB.forEach(function(p){
+    if (p.penaltyT > 0){
+      p.penaltyT -= dt;
+      if (p.penaltyT <= 0) hReturnFromCooling(p);
+    }
+  });
+  updatePenaltyInfo();
+
+  if (H.phase === 'faceoff'){
+    sim.playersB.forEach(function(p){
+      if (p.parked) return;
+      var fp = hFaceoffPos(p);
+      hSkate(p, fp[0], fp[1], dt, 0.75);
+      hIntegrate(p, dt);
+    });
+    hPuckStep(dt);
+    if (!inDrone){
+      H.faceT -= dt;
+      if (H.faceT <= 0){ H.phase = H.afterFaceoff || 'play'; hDropPuck(); }
+    }
+    hHud(); return;
+  }
+  if (H.phase === 'goal' || H.phase === 'break'){
+    sim.playersB.forEach(function(p){ if (!p.parked){ hApplyDesired(p, 0, 0, dt); hIntegrate(p, dt); } });
+    H.phaseT -= dt;
+    if (H.phaseT <= 0){
+      if (H.phase === 'break'){
+        H.period++; H.atkDir *= -1; H.clock = HCFG.clock;
+        setMsg('PERIOD ' + H.period, 1.6);
+      }
+      H.afterFaceoff = 'play';
+      hPlaceFaceoff();
+      H.ctrl = hFielder(0, 1);
+      H.phase = 'faceoff'; H.faceT = 1.2;
+    }
+    hHud(); return;
+  }
+  if (H.phase === 'ps'){ hPStep(dt); hHud(); return; }
+  if (H.phase !== 'play' && H.phase !== 'ot'){ hHud(); return; }
+
+  if (H.phase === 'play'){
+    H.clock -= dt;
+    if (H.clock <= 0){
+      H.clock = 0; whistle();
+      if (H.period < HCFG.periods){ H.phase = 'break'; H.phaseT = 3.4; setMsg('PERIOD ' + H.period + ' 終了', 3); hHud(); return; }
+      if (H.score[0] === H.score[1]){ hStartPS(); hHud(); return; }
+      hEndMatch(H.score[0] > H.score[1] ? 0 : 1); return;
+    }
+  } else H.otClock += dt;
+
+  if (H.bHeld && H.charging && H.chargePlayer === H.ctrl){
+    H.charge = Math.min(1, (performance.now() - H.bDownAt) / 850);
+  }
+  var cb = $('chargeBar');
+  if (H.charging && H.chargePlayer === H.ctrl && H.ctrl && H.puck.owner === H.ctrl){
+    cb.style.display = 'block';
+    $('chargeFill').style.width = (H.charge * 100).toFixed(0) + '%';
+    $('chargeFill').style.background = H.charge > 0.85 ? 'var(--orange)' : 'var(--mustard)';
+  } else cb.style.display = 'none';
+
+  sim.playersB.forEach(function(p){
+    if (p.parked) return;
+    if (p === H.ctrl) hControlPlayer(dt);
+    else hControlCPU(p, dt);
+  });
+  sim.playersB.forEach(function(p){ if (!p.parked) hIntegrate(p, dt); });
+  hSeparate(dt);
+  hResolveChecks();
+  hPuckStep(dt);
+  hHud();
+}
+
+/* ---------- per-frame game step (called from the render loop) ---------- */
+function frameStep(dt){
+  if (document.body.classList.contains('portrait') || G.userPaused) return;
+  if (G.state === 'title'){ return; }
+  if (sim.side === 'B'){ hockeyStep(dt); return; }
+  gameStep(dt);
+  if (ctrlRing){
+    if (G.ctrl && (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'serve_toss')){
+      ctrlRing.visible = mode === 'hd';
+      ctrlRing.position.set(G.ctrl.x, 0.025, G.ctrl.z);
+    } else ctrlRing.visible = false;
+  }
+}
+
+/* ============================ title screen / flow ============================ */
+function chip(label, sub, color, sel, fn){
+  var b = document.createElement('button');
+  b.className = 'chip' + (sel ? ' sel' : '');
+  b.innerHTML = (color ? '<span class="dot" style="background:' + color + '"></span>' : '') +
+    label + (sub ? ' <small>' + sub + '</small>' : '');
+  b.addEventListener('click', function(){ ensureAudio(); fn(); });
+  return b;
+}
+function sideList(){ return sim.side === 'B' ? DATA.hockey : DATA.volley; }
+function rebuildChips(){
+  var list = sideList();
+  var ownBox = $('ownChips'); ownBox.innerHTML = '';
+  list.forEach(function(c){
+    var b = chip(c.code, c.name + '／' + (c.rank === 'player' ? '標準' : rankOf(c).label), c.primary, S.own === c.code, function(){
+      EXARM = false; GFARM = false;
+      S.own = c.code;
+      if (S.opp === S.own) S.opp = list.filter(function(x){ return x.code !== S.own; })[0].code;
+      if (sim.side === 'B') S.lineupB = countryBy(DATA.hockey, S.own).lineup.slice();
+      persist(); rebuildChips(); setTeamTextures();
+    });
+    ownBox.appendChild(b);
+  });
+  var oppBox = $('oppChips'); oppBox.innerHTML = '';
+  list.forEach(function(c){
+    var b = chip(c.code, c.name + '／' + (c.rank === 'player' ? '標準' : rankOf(c).label) + (c.aiEnabled ? '／AI' : ''), c.primary, S.opp === c.code && !EXARM && !GFARM, function(){
+      EXARM = false; GFARM = false;
+      S.opp = c.code; persist(); rebuildChips(); setTeamTextures();
+    });
+    if (c.code === S.own) b.disabled = true;
+    oppBox.appendChild(b);
+  });
+  var sp = $('speedSeg'); sp.innerHTML = '';
+  ['STANDARD','FAST'].forEach(function(v){
+    sp.appendChild(chip(v, '', null, S.speed === v, function(){ S.speed = v; persist(); rebuildChips(); }));
+  });
+  var pt = $('pointsSeg'); pt.innerHTML = '';
+  [[7,'QUICK 7PT'],[15,'FULL 15PT']].forEach(function(pair){
+    pt.appendChild(chip(pair[1], '', null, S.points === pair[0], function(){ S.points = pair[0]; persist(); rebuildChips(); }));
+  });
+  var lu = $('lineupRows'); lu.innerHTML = '';
+  ['①','②','③','④'].forEach(function(mark, i){
+    var row = document.createElement('div'); row.className = 'luRow';
+    var who = document.createElement('span'); who.className = 'who'; who.textContent = mark;
+    row.appendChild(who);
+    [['tall','長身'],['normal','普通'],['large','大柄']].forEach(function(pair){
+      row.appendChild(chip(pair[1], '', null, S.lineupB[i] === pair[0], function(){ S.lineupB[i] = pair[0]; persist(); rebuildChips(); }));
+    });
+    lu.appendChild(row);
+  });
+  var cs = $('coolingSeg'); cs.innerHTML = '';
+  cs.appendChild(chip(S.cooling ? 'ON' : 'OFF', 'チェック過多3回で10秒退場', null, S.cooling, function(){
+    S.cooling = !S.cooling; persist(); rebuildChips();
+  }));
+  $('settingsA').style.display = sim.side === 'A' ? '' : 'none';
+  $('settingsB').style.display = sim.side === 'B' ? '' : 'none';
+  $('contBtn').style.display = saveExists() ? '' : 'none';
+  buildLadder();
+  updateRecordLine();
+}
+/* Phase 3: world ladder + EX (crown match) + GRAND FINAL arming */
+function buildLadder(){
+  var side = sim.side;
+  var box = $('ladderChips'); box.innerHTML = '';
+  var b = beatenList(side), next = nextOppCode(side);
+  ladderList(side).forEach(function(c){
+    var done = b.indexOf(c.code) >= 0;
+    var isNext = c.code === next;
+    var btn = chip((done ? '✓ ' : '') + c.code, c.name + '／' + rankOf(c).label + (isNext ? '／NEXT' : ''), c.primary,
+      S.opp === c.code && !EXARM && !GFARM, function(){
+        EXARM = false; GFARM = false;
+        S.opp = c.code; persist(); rebuildChips(); setTeamTextures();
+      });
+    if (isNext) btn.classList.add('next');
+    box.appendChild(btn);
+  });
+  var cr = $('crownRow'); cr.innerHTML = '';
+  var remain = ladderList(side).filter(function(c){ return b.indexOf(c.code) < 0; }).length;
+  var exBtn;
+  if (exUnlocked(side)){
+    exBtn = chip('EX 王座戦', champCode(side) + ' 完全版' + (exBeaten(side) ? '／制覇済 ✓' : '／解放!'), '#C1121F', EXARM, function(){
+      EXARM = !EXARM; GFARM = false; persist(); rebuildChips();
+    });
+    exBtn.classList.add('exbtn');
+  } else {
+    exBtn = chip('EX 王座戦', 'ラダー制覇まで あと ' + remain + ' カ国', '#555555', false, function(){});
+    exBtn.disabled = true;
+  }
+  cr.appendChild(exBtn);
+  var gfBtn;
+  if (gfUnlocked()){
+    gfBtn = chip('ORBITAL GRAND FINAL', S.records.gfChampion ? '制覇済み 👑／再挑戦可' : '両面交互の特別戦', '#C1121F', GFARM, function(){
+      GFARM = !GFARM; EXARM = false; persist(); rebuildChips();
+    });
+    gfBtn.classList.add('exbtn');
+  } else {
+    gfBtn = chip('ORBITAL GRAND FINAL', '両面のEX制覇で解放', '#555555', false, function(){});
+    gfBtn.disabled = true;
+  }
+  cr.appendChild(gfBtn);
+  $('ladderInfo').textContent =
+    'ラダー：' + (next ? '次の相手は ' + next + ' です' : 'この面の7カ国は制覇済みです') +
+    ' ／ EX：Side A ' + (S.records.volley.ex ? '制覇 👑' : exUnlocked('A') ? '解放中' : '未解放') +
+    '・Side B ' + (S.records.hockey.ex ? '制覇 👑' : exUnlocked('B') ? '解放中' : '未解放') +
+    ' ／ GRAND FINAL：' + (S.records.gfChampion ? '制覇 👑' : gfUnlocked() ? '解放中' : '未解放');
+  $('playBtn').textContent = GFARM ? '▶ ORBITAL GRAND FINAL'
+    : EXARM ? '▶ EX 王座戦 — ' + champCode(side) + ' 完全版'
+    : '▶ PLAY';
+}
+function updateRecordLine(){
+  var beaten = S.records.volley.beaten;
+  var beatenB = S.records.hockey.beaten;
+  $('recordLine').textContent = '記録：Side A 撃破 ' + (beaten.length ? beaten.join('・') : 'なし') +
+    ' ／ Side B 撃破 ' + (beatenB.length ? beatenB.join('・') : 'なし') +
+    ' ／ EX：A ' + (S.records.volley.ex ? '制覇' : exUnlocked('A') ? '解放' : '—') + '・B ' + (S.records.hockey.ex ? '制覇' : exUnlocked('B') ? '解放' : '—') +
+    ' ／ GRAND FINAL ' + (S.records.gfChampion ? '制覇 👑' : gfUnlocked() ? '解放' : '—') +
+    ' ／ 自チーム ' + S.own + ' ／ ' + (S.session === 'new' ? '新規セッション' : 'つづきセッション');
+}
+function setTeamTextures(){
+  if (!actorsA.length) return;
+  var own = ownCountry(), opp = oppCountry();
+  var eOwn = loadSheetTextures(own.code), eOpp = loadSheetTextures(opp.code);
+  actorsA.forEach(function(e){
+    e.sheet = e.player.team === 0 ? eOwn : eOpp;
+    e.pose = -1;   // force pose refresh with the new sheet on the next frame
+  });
+  window.__teamColors8 = [own.primary, opp.primary];
+  teamImgs8 = [loadImg8(own.code), loadImg8(opp.code)];
+}
+function applyMode(m, silent){
+  mode = (m === '8BIT') ? '8bit' : 'hd';
+  S.mode = (m === '8BIT') ? '8BIT' : 'HD-2D';
+  $('modeVal').textContent = S.mode;
+  stageWrap.classList.toggle('mode8', mode === '8bit');
+  if (!silent){
+    var fxEl = $('scanFx');
+    fxEl.classList.add('on'); fitFb();
+    setTimeout(function(){ fxEl.classList.remove('on'); }, 620);
+  } else fitFb();
+}
+function sanitizeTeams(){
+  var list = sideList();
+  if (!list.some(function(x){ return x.code === S.own; })) S.own = 'JPN';
+  if (S.opp === S.own || !list.some(function(x){ return x.code === S.opp; }))
+    S.opp = list.filter(function(x){ return x.code !== S.own; })[0].code;
+  if (sim.side === 'B') S.lineupB = countryBy(DATA.hockey, S.own).lineup.slice();
+}
+function doFlip(fromPrep){
+  if (flipping) return;
+  flipping = true;
+  $('flipBtn').disabled = true;
+  discAngle += 180;
+  discEl.classList.add('flipping');
+  discEl.style.transform = 'rotateY(' + discAngle + 'deg)';
+  setTimeout(function(){
+    S.side = (S.side === 'A') ? 'B' : 'A';
+    sim.side = S.side;
+    if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
+    sanitizeTeams();
+    persist(); rebuildChips(); setTeamTextures(); setHud();
+  }, 450);
+  setTimeout(function(){ flipping = false; $('flipBtn').disabled = false; }, 920);
+}
+$('flipBtn').addEventListener('click', function(){ ensureAudio(); doFlip(false); });
+$('modeChip').addEventListener('click', function(){
+  ensureAudio();
+  applyMode(S.mode === 'HD-2D' ? '8BIT' : 'HD-2D');
+  persist();
+});
+$('sfxChip').addEventListener('click', function(){
+  S.sfx = !S.sfx;
+  $('sfxVal').textContent = S.sfx ? 'ON' : 'OFF';
+  persist(); ensureAudio(); beep(660, 0.07, null, 0.07);
+});
+/* はじめから: 3-step dialog confirmation when a save exists (standard v1.1) */
+var modalStep = 0;
+var MODAL_TEXTS = [
+  '記録を消して、はじめから始めますか？（確認 1/3）',
+  '撃破記録と設定がすべて消えます。本当によろしいですか？（確認 2/3）',
+  '最後の確認です。記録を消して新規セッションを開始します。（確認 3/3）'
+];
+$('newBtn').addEventListener('click', function(){
+  ensureAudio();
+  if (!saveExists()){ S.session = 'new'; updateRecordLine(); setMsg('', 0); $('recordLine').textContent += ' ／ 新規セッションで開始します'; return; }
+  modalStep = 0;
+  $('modalText').textContent = MODAL_TEXTS[0];
+  $('modalOv').classList.add('show');
+});
+$('modalOk').addEventListener('click', function(){
+  modalStep++;
+  if (modalStep < 3){ $('modalText').textContent = MODAL_TEXTS[modalStep]; return; }
+  $('modalOv').classList.remove('show');
+  try { localStorage.removeItem(SAVE_KEY); } catch(e){}
+  S.records = freshRecords();
+  S.session = 'new';
+  persist(); rebuildChips();
+});
+$('modalNg').addEventListener('click', function(){ $('modalOv').classList.remove('show'); });
+$('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; updateRecordLine(); });
+
+/* ================= GRAND FINAL (Phase 3) =================
+   Format (GDD v1.3 §3.2): a special series alternating faces — Side A
+   (volley vs FRA complete) and Side B (hockey vs CAN complete). Faces
+   alternate A, B, A, B...; the first side to win 2 faces earns the FINAL
+   face, which is played in the sport of that side's 2nd win. Winning the
+   final face wins the GRAND FINAL. Faces are shortened matches
+   (volley: first to 5; hockey: 1 period x 60s). */
+function gfFaceSport(){
+  if (!GF) return 'A';
+  if (GF.phase === 'final') return GF.finalSport;
+  return GF.face % 2 === 0 ? 'A' : 'B';
+}
+function startGF(){
+  GF = { wins:[0, 0], face:0, phase:'faces', finalSport:null };
+  CUR.kind = 'gf';
+  gfStartFace(true);
+}
+function gfStartFace(first){
+  var sport = gfFaceSport();
+  S.side = sport; sim.side = sport;
+  discAngle = sport === 'A' ? 0 : 180;
+  discEl.style.transform = 'rotateY(' + discAngle + 'deg)';
+  S.opp = champCode(sport);
+  HCFG = sport === 'B' ? { periods:1, clock:60 } : { periods:3, clock:90 };
+  setHud();
+  startMatch(!first);
+  setMsg('GRAND FINAL 第' + (GF.face + 1) + '面 — ' + (sport === 'A' ? 'Side A：FRA 完全版' : 'Side B：CAN 完全版'), 2.6);
+}
+function gfFaceEnd(winTeam){
+  var sport = sim.side;
+  var playedFace = GF.face + 1;
+  GF.wins[winTeam]++;
+  G.state = 'over';
+  $('chargeBar').style.display = 'none';
+  $('rematchBtn').style.display = 'none';
+  $('gfNextBtn').style.display = '';
+  if (GF.phase === 'final'){ gfComplete(winTeam); return; }
+  if (GF.wins[winTeam] >= 2){ GF.phase = 'final'; GF.finalSport = sport; }
+  GF.face++;
+  $('resultTitle').textContent = winTeam === 0 ? 'FACE WIN!' : 'FACE LOSE';
+  var nextTxt = GF.phase === 'final'
+    ? '最終面は ' + (GF.finalSport === 'A' ? 'Side A バレーボール' : 'Side B アイスホッケー') + '（先に2勝した側の競技）'
+    : '次の面は ' + (gfFaceSport() === 'A' ? 'Side A バレーボール' : 'Side B アイスホッケー');
+  $('resultScore').textContent = 'GRAND FINAL 第' + playedFace + '面 終了 — あなた ' + GF.wins[0] + ' — ' + GF.wins[1] + ' 王者連合 ／ ' + nextTxt;
+  $('gfNextBtn').textContent = GF.phase === 'final' ? '最終面へ FINAL FACE' : '次の面へ NEXT FACE';
+  $('resultOv').classList.add('show');
+  updateRecordLine();
+  whistle();
+}
+function gfComplete(winTeam){
+  GF.phase = 'done';
+  if (winTeam === 0) S.records.gfChampion = true;
+  persist();
+  $('gfNextBtn').style.display = 'none';
+  $('rematchBtn').style.display = '';
+  $('resultTitle').textContent = winTeam === 0 ? '👑 ORBITAL CHAMPION!' : 'GRAND FINAL — LOSE';
+  $('resultScore').textContent = winTeam === 0
+    ? 'ORBITAL GRAND FINAL 制覇! 両面の王者を倒し、最強の最強の称号を獲得しました（対王者連合 ' + GF.wins[0] + ' — ' + GF.wins[1] + '）'
+    : '王者連合の勝利 — GRAND FINAL ' + GF.wins[0] + ' — ' + GF.wins[1] + ' で敗北しました';
+  $('resultOv').classList.add('show');
+  updateRecordLine();
+  whistle();
+}
+$('gfNextBtn').addEventListener('click', function(){
+  ensureAudio();
+  $('resultOv').classList.remove('show');
+  $('rematchBtn').style.display = '';
+  $('gfNextBtn').style.display = 'none';
+  gfStartFace(false);
+});
+
+function startMatch(skipDrone){
+  G.score = [0, 0]; G.rally = 0; G.serveTeam = 0;
+  G.pointTarget = CUR.kind === 'gf' ? 5 : null;
+  $('hud').classList.toggle('ex', isExOpp());
+  $('gfNextBtn').style.display = 'none';
+  $('rematchBtn').style.display = '';
+  G.ema = { course:0, feint:0, block:0 };
+  $('resultOv').classList.remove('show');
+  $('title').classList.add('hidden');
+  document.body.classList.add('inMatch');
+  sim.side = S.side;
+  if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
+  if (sim.side === 'B'){ hSetupMatch(); }
+  else { setTeamTextures(); resetPositions(); }
+  updateHud();
+  G.state = 'drone';
+  if (skipDrone){
+    // Skip path: endDrone() never runs, so the camera must be snapped here.
+    // Otherwise it keeps whatever the previous drone session left — e.g.
+    // Side A's quarter view (camPosA) leaking into a Side B match started
+    // directly or via a GRAND FINAL face switch, tilting the rink.
+    if (camera){ camera.position.copy(matchCamPos()); camera.fov = 18; camera.updateProjectionMatrix(); camera.lookAt(0, 0.2, 0); }
+    beginPlay(); return;
+  }
+  window.__onDroneEnd = function(){ beginPlay(); };
+  startDrone();
+}
+function beginPlay(){
+  if (G.state !== 'drone') return;
+  if (sim.side === 'B'){ G.state = 'hockey'; H.faceT = 1.3; return; }
+  startRally();
+}
+$('playBtn').addEventListener('click', function(){
+  ensureAudio(); persist();
+  if (GFARM){ startGF(); return; }
+  if (EXARM){
+    CUR.kind = 'ex';
+    S.opp = champCode(S.side);
+    HCFG = { periods:3, clock:90 };
+    startMatch(false);
+    return;
+  }
+  CUR.kind = 'normal';
+  HCFG = { periods:3, clock:90 };
+  startMatch(false);
+});
+function backToTitle(){
+  G.state = 'title'; G.userPaused = false;
+  CUR.kind = 'normal'; GF = null; EXARM = false; GFARM = false;
+  HCFG = { periods:3, clock:90 };
+  $('hud').classList.remove('ex');
+  $('gfNextBtn').style.display = 'none';
+  $('rematchBtn').style.display = '';
+  updatePenaltyInfo();
+  $('chargeBar').style.display = 'none';
+  $('resultOv').classList.remove('show');
+  $('prepOv').classList.remove('show');
+  $('pauseOv').classList.remove('show');
+  document.body.classList.remove('inMatch');
+  $('title').classList.remove('hidden');
+  sim.side = S.side;
+  if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
+  if (ctrlRing) ctrlRing.visible = false;
+  rebuildChips(); setHud();
+}
+$('rematchBtn').addEventListener('click', function(){
+  ensureAudio();
+  if (CUR.kind === 'gf'){ if (GF && GF.phase === 'done') startGF(); return; }
+  startMatch(true);
+});
+$('toTitleBtn').addEventListener('click', function(){ ensureAudio(); backToTitle(); });
+$('prepTitleBtn').addEventListener('click', function(){ ensureAudio(); backToTitle(); });
+$('prepFlipBtn').addEventListener('click', function(){
+  ensureAudio();
+  $('prepOv').classList.remove('show');
+  S.side = 'A'; sim.side = 'A';
+  discAngle = 0; discEl.style.transform = 'rotateY(0deg)';
+  persist();
+  backToTitle();
+});
+$('discBtn').addEventListener('click', function(){ ensureAudio(); backToTitle(); });
+function togglePause(){
+  if (G.state === 'title' || G.state === 'prepB' || G.state === 'over') return;
+  G.userPaused = !G.userPaused;
+  $('pauseOv').classList.toggle('show', G.userPaused);
+}
+$('pauseBtn').addEventListener('click', function(){ ensureAudio(); togglePause(); });
+$('resumeBtn').addEventListener('click', function(){ ensureAudio(); togglePause(); });
+$('pauseModeBtn').addEventListener('click', function(){
+  ensureAudio();
+  applyMode(S.mode === 'HD-2D' ? '8BIT' : 'HD-2D');
+  persist();
+});
+$('quitBtn').addEventListener('click', function(){ ensureAudio(); G.userPaused = false; backToTitle(); });
+
+/* verification hooks */
+window.__phase1 = {
+  get state(){ return G.state; },
+  get score(){ return G.score.slice(); },
+  get side(){ return sim.side; },
+  debugPoint: function(team){ if (G.state === 'rally' || G.state === 'serve_wait' || G.state === 'point') scorePoint(team); },
+  debugSetScore: function(a, b){ G.score = [a, b]; updateHud(); },
+  debugStart: function(){ startMatch(true); },
+  settings: S
+};
+
+/* verification hooks (Phase 2 / Side B) */
+window.__phase2 = {
+  get state(){ return G.state; },
+  get phase(){ return H.phase; },
+  get psSub(){ return H.psSub; },
+  get score(){ return H.score.slice(); },
+  get clock(){ return H.clock; },
+  get period(){ return H.period; },
+  get puck(){ var o = H.puck.owner; return { x: Math.round(H.puck.x * 100) / 100, z: Math.round(H.puck.z * 100) / 100,
+    owner: o ? (o.team + ':' + o.role + o.slot) : null }; },
+  get ctrl(){ return H.ctrl ? (H.ctrl.team + ':' + H.ctrl.role + H.ctrl.slot) : null; },
+  H: H,
+  start: function(){ startMatch(true); },
+  setClock: function(s){ H.clock = s; },
+  setScore: function(a, b){ H.score = [a, b]; hHud(); },
+  givePuck: function(){ var c = hFielder(0, 1); H.puck.owner = c; H.ctrl = c; return true; },
+  bankPassSetup: function(){
+    var c = hFielder(0, 1), mate = hFielder(0, 3);
+    c.x = 0; c.z = 4.7; c.vx = 0; c.vz = 0; c.fx = 0; c.fz = 1;
+    mate.x = 3.4; mate.z = 4.4; mate.vx = 0; mate.vz = 0;
+    H.puck.owner = c; H.ctrl = c;
+    H.debug.lastBankPass = null;
+    hPass(c, 0.25, 1);
+    return true;
+  },
+  bankPassResult: function(){ return H.debug.lastBankPass; },
+  chargeShot: function(){
+    var c = hFielder(0, 1);
+    c.x = 2.5; c.z = 0.4; c.vx = 0; c.vz = 0; c.fx = 1; c.fz = 0;
+    H.puck.owner = c; H.ctrl = c;
+    hBtnBDown();
+    return true;
+  },
+  releaseShot: function(){
+    hBtnBUp();
+    return { speed: Math.round(Math.sqrt(H.puck.vx * H.puck.vx + H.puck.vz * H.puck.vz) * 10) / 10, power: H.debug.lastShotPower };
+  },
+  forceGoal: function(team){ hOnGoal(team); },
+  startPS: function(){ H.score = [1, 1]; H.period = 3; hStartPS(); }
+};
+
+/* verification hooks (Phase 3 / ladder / EX / GRAND FINAL / cooling room) */
+window.__phase3 = {
+  get records(){ return JSON.parse(JSON.stringify(S.records)); },
+  get cur(){ return CUR.kind; },
+  get exArm(){ return EXARM; },
+  get gfArm(){ return GFARM; },
+  get gf(){ return GF ? { wins: GF.wins.slice(), face: GF.face, phase: GF.phase, finalSport: GF.finalSport } : null; },
+  get cooling(){ return S.cooling; },
+  ladder: function(side){ side = side || S.side; return { next: nextOppCode(side), exUnlocked: exUnlocked(side), exBeaten: exBeaten(side), gfUnlocked: gfUnlocked() }; },
+  armEX: function(){ EXARM = true; GFARM = false; rebuildChips(); },
+  armGF: function(){ GFARM = true; EXARM = false; rebuildChips(); },
+  play: function(){ $('playBtn').click(); },
+  gfNext: function(){ $('gfNextBtn').click(); },
+  toTitle: function(){ backToTitle(); },
+  setCooling: function(v){ S.cooling = !!v; persist(); rebuildChips(); },
+  setOwn: function(code){ S.own = code; sanitizeTeams(); persist(); rebuildChips(); },
+  selectOpp: function(code){ S.opp = code; persist(); rebuildChips(); },
+  oppRankId: function(){ return sim.side === 'B' ? hRank(1).id : oppRankEntry().id; },
+  penalties: function(){ var out = []; sim.playersB.forEach(function(p){ if (p.penaltyT > 0 || (p.parked && p.role === 'f')) out.push({ team:p.team, slot:p.slot, penaltyT: Math.round(p.penaltyT * 10) / 10, parked: p.parked }); }); return out; },
+  fieldersActive: function(team){ return HB(team).filter(function(p){ return p.role === 'f' && !p.parked; }).length; },
+  debugCheck: function(team, slot){
+    var p = hFielder(team, slot);
+    var carrier = H.puck.owner;
+    if (!p || !carrier || carrier.team === team || p.parked) return false;
+    p.x = carrier.x + 0.3; p.z = carrier.z; p.vx = 0; p.vz = 0; p.checkCD = 0; p.stun = 0; p.checkT = 0;
+    hTryCheck(p, carrier);
+    hResolveChecks();
+    return true;
+  },
+  debugReturn: function(team, slot){
+    var p = hFielder(team, slot);
+    if (p && p.penaltyT > 0) hReturnFromCooling(p);
+    return !!p;
+  }
+};
+
+/* ============================ main loop / perf ============================ */
+var perfEl = document.getElementById('perf');
+var frames = 0, perfT = performance.now(), lastT = performance.now(), renderMs = 0;
+window.__perf = {fps: 0, ms: 0, mode: 'hd', side: 'A'};
+function loop(){
+  requestAnimationFrame(loop);
+  var now = performance.now();
+  var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  frameStep(dt);
+  if (mode === 'hd') renderMs = renderHD(dt); else renderMs = render8();
+  frames++;
+  if (now - perfT >= 500){
+    var fps = Math.round(frames * 1000 / (now - perfT));
+    var ms = (now - perfT) / Math.max(1, frames);
+    window.__perf = {fps: fps, ms: Math.round(ms * 10) / 10, renderMs: Math.round(renderMs * 10) / 10, mode: mode, side: sim.side};
+    perfEl.textContent = 'FPS ' + fps + '  /  FRAME ' + ms.toFixed(1) + ' ms\n' +
+      'MODE ' + (mode === 'hd' ? 'HD-2D (FOV 18)' : '8BIT 256x224') + '  /  SIDE ' + sim.side +
+      (mode === 'hd' ? '\nRENDER ' + renderMs.toFixed(1) + ' ms (WebGL/swiftshader)' : '\nRENDER canvas2d');
+    frames = 0; perfT = now;
+  }
+}
+function checkOrientation(){
+  var portrait = window.innerWidth < window.innerHeight;
+  document.body.classList.toggle('portrait', portrait);
+  sim.paused = portrait;
+}
+window.addEventListener('resize', function(){ resizeGL(); fitFb(); checkOrientation(); });
+
+loadSave();
+/* query params for checks: ?mode=8bit&side=B&autostart=1 */
+(function applyParams(){
+  var q = new URLSearchParams(location.search);
+  if (q.get('mode') === '8bit') S.mode = '8BIT';
+  if (q.get('side') === 'B') S.side = 'B';
+})();
+if (S.side === 'B'){ discAngle = 180; discEl.style.transform = 'rotateY(180deg)'; sim.side = 'B'; }
+initGL();
+ctrlRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32),
+  new THREE.MeshBasicMaterial({color:0xE0A526, transparent:true, opacity:0.95, side:THREE.DoubleSide, depthWrite:false}));
+ctrlRing.rotation.x = -Math.PI/2; ctrlRing.position.y = 0.025; ctrlRing.renderOrder = 4; ctrlRing.visible = false;
+if (groupA) groupA.add(ctrlRing);
+if (groupA){ groupA.visible = sim.side === 'A'; groupB.visible = sim.side === 'B'; }
+document.getElementById('sfxVal').textContent = S.sfx ? 'ON' : 'OFF';
+applyMode(S.mode, true);
+sanitizeTeams();
+rebuildChips();
+setTeamTextures();
+resetPositions();
+setHud(); fitFb(); checkOrientation();
+if (new URLSearchParams(location.search).get('autostart') === '1' && S.side === 'A') startMatch(true);
+loop();
+</script>
 </body>
 </html>
