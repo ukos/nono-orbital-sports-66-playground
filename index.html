@@ -86,7 +86,7 @@
   #rotate .sub{font-size:13px;letter-spacing:.14em;color:#5a564f}
   body.portrait #rotate{display:flex}
   @media (max-width:760px){ #disc{width:132px;height:150px} }
-  @media (max-height:680px){ .paneL img.logoBig{width:min(228px,80%)} #disc{width:128px;height:145px} }
+  @media (max-height:680px){ #title .paneL img.logoBig{width:min(228px,80%)} #disc{width:128px;height:145px} }
 
   /* ---------- Phase 1: title screen (standard v1.1, landscape 2-pane) ---------- */
   #title{position:fixed;inset:0;z-index:20;display:flex;background:linear-gradient(120deg,#265d66,#17323a 70%);padding:calc(env(safe-area-inset-top,0px) + 20px) 20px 20px}
@@ -112,7 +112,7 @@
   .chip small{font-weight:700;opacity:.65;font-size:10px;letter-spacing:.08em}
   .chip.sel{background:var(--mustard);border-color:#fff;box-shadow:0 0 0 2px var(--orange) inset}
   .chip:disabled{opacity:.4;cursor:default}
-  .bigbtn{display:block;width:100%;height:56px;border-radius:8px;border:2px solid var(--charcoal);background:var(--ivory);
+  .bigbtn{display:block;width:100%;height:56px;flex:none;border-radius:8px;border:2px solid var(--charcoal);background:var(--ivory);
     color:var(--charcoal);font-size:16px;font-weight:800;letter-spacing:.14em;cursor:pointer;text-align:center}
   .bigbtn.primary{background:var(--orange);color:#fff}
   .bigbtn:active{transform:translateY(1px)}
@@ -157,6 +157,10 @@
   .ovl .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
   .ovl .row .bigbtn{width:220px}
   @media (max-width:760px){ .paneL{width:36%} .paneL img.logoBig{width:92%} }
+  /* Short landscape viewports (phones): the left pane is fixed by the
+     standard, so logo/disc/gaps shrink until FLIP DISC fits on screen. */
+  @media (max-height:560px){ #title .paneL img.logoBig{width:min(168px,76%)} #title #disc{width:101px;height:114px} }
+  @media (max-height:460px){ #title .paneL{gap:8px} #title .paneL img.logoBig{width:min(124px,70%)} #title #disc{width:80px;height:90px} }
 
 </style>
 </head>
@@ -176,7 +180,7 @@
   <!-- ================= TITLE SCREEN (standard v1.1 / 2-pane) ================= -->
   <div id="title">
     <div class="paneL">
-      <img class="logoBig" src="../orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
+      <img class="logoBig" src="orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
       <div class="discStage">
         <div id="disc">
           <div class="face front"><img class="cardArt" src="assets/os66-disc-card-side-a.png" alt="SIDE A : VOLLEY"></div>
@@ -189,6 +193,7 @@
     <div class="paneR">
       <button class="bigbtn" id="newBtn">はじめから</button>
       <button class="bigbtn" id="contBtn" style="display:none">つづきから</button>
+      <button class="bigbtn primary" id="playBtn">▶ PLAY</button>
 
       <h2>自チーム OWN TEAM</h2>
       <div class="seg" id="ownChips"></div>
@@ -223,10 +228,6 @@
         <button class="chip" id="sfxChip">SFX : <b id="sfxVal">ON</b></button>
       </div>
 
-      <button class="bigbtn primary" id="playBtn">▶ PLAY</button>
-      <p class="rec" id="recordLine">記録：まだありません</p>
-      <p class="rec">Phase 3：世界戦ラダーを勝ち上がり、両面のEX（王座戦）を制覇すると ORBITAL GRAND FINAL が解放されます。Side B には冷却室（チェック過多3回で10秒退場、設定でOFF可）があります。<br>
-      操作：移動＝方向キー／WASD または左下スティック（傾け具合で速さが変わります）。Side A：A＝Jキー（高・通常）、B＝Kキー（低・跳躍）。Side B：A＝パス（フェンス際はバンクパス）／選手切替、B＝長押しでチャージして離すとスラップショット、短押しはディーク（フェイント）、守備時はボディチェック。タッチボタンでも操作できます。</p>
     </div>
   </div>
 
@@ -1977,7 +1978,6 @@ function endMatch(){
   $('resultScore').textContent = S.own + ' ' + G.score[0] + ' — ' + G.score[1] + ' ' + S.opp +
     '（' + oppCountry().name + '／' + oppRankEntry().label + '）';
   $('resultOv').classList.add('show');
-  updateRecordLine();
 }
 function startRally(){
   G.rally++;
@@ -2959,7 +2959,6 @@ function hEndMatch(winner){
     '（' + hOppCountry().name + '／' + hRank(1).label + '）' +
     (H.ps ? ' PK戦 ' + H.ps.score[0] + ' — ' + H.ps.score[1] : '');
   $('resultOv').classList.add('show');
-  updateRecordLine();
   whistle();
   hHud();
 }
@@ -3232,7 +3231,6 @@ function rebuildChips(){
   $('settingsB').style.display = sim.side === 'B' ? '' : 'none';
   $('contBtn').style.display = saveExists() ? '' : 'none';
   buildLadder();
-  updateRecordLine();
 }
 /* Phase 3: world ladder + EX (crown match) + GRAND FINAL arming */
 function buildLadder(){
@@ -3282,15 +3280,6 @@ function buildLadder(){
   $('playBtn').textContent = GFARM ? '▶ ORBITAL GRAND FINAL'
     : EXARM ? '▶ EX 王座戦 — ' + champCode(side) + ' 完全版'
     : '▶ PLAY';
-}
-function updateRecordLine(){
-  var beaten = S.records.volley.beaten;
-  var beatenB = S.records.hockey.beaten;
-  $('recordLine').textContent = '記録：Side A 撃破 ' + (beaten.length ? beaten.join('・') : 'なし') +
-    ' ／ Side B 撃破 ' + (beatenB.length ? beatenB.join('・') : 'なし') +
-    ' ／ EX：A ' + (S.records.volley.ex ? '制覇' : exUnlocked('A') ? '解放' : '—') + '・B ' + (S.records.hockey.ex ? '制覇' : exUnlocked('B') ? '解放' : '—') +
-    ' ／ GRAND FINAL ' + (S.records.gfChampion ? '制覇 👑' : gfUnlocked() ? '解放' : '—') +
-    ' ／ 自チーム ' + S.own + ' ／ ' + (S.session === 'new' ? '新規セッション' : 'つづきセッション');
 }
 function setTeamTextures(){
   if (!actorsA.length) return;
@@ -3366,7 +3355,7 @@ var MODAL_TEXTS = [
 ];
 $('newBtn').addEventListener('click', function(){
   ensureAudio();
-  if (!saveExists()){ S.session = 'new'; updateRecordLine(); setMsg('', 0); $('recordLine').textContent += ' ／ 新規セッションで開始します'; return; }
+  if (!saveExists()){ S.session = 'new'; return; }
   modalStep = 0;
   $('modalText').textContent = MODAL_TEXTS[0];
   $('modalOv').classList.add('show');
@@ -3381,7 +3370,7 @@ $('modalOk').addEventListener('click', function(){
   persist(); rebuildChips();
 });
 $('modalNg').addEventListener('click', function(){ $('modalOv').classList.remove('show'); });
-$('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; updateRecordLine(); });
+$('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; });
 
 /* ================= GRAND FINAL (Phase 3) =================
    Format (GDD v1.3 §3.2): a special series alternating faces — Side A
@@ -3429,7 +3418,6 @@ function gfFaceEnd(winTeam){
   $('resultScore').textContent = 'GRAND FINAL 第' + playedFace + '面 終了 — あなた ' + GF.wins[0] + ' — ' + GF.wins[1] + ' 王者連合 ／ ' + nextTxt;
   $('gfNextBtn').textContent = GF.phase === 'final' ? '最終面へ FINAL FACE' : '次の面へ NEXT FACE';
   $('resultOv').classList.add('show');
-  updateRecordLine();
   whistle();
 }
 function gfComplete(winTeam){
@@ -3443,7 +3431,6 @@ function gfComplete(winTeam){
     ? 'ORBITAL GRAND FINAL 制覇! 両面の王者を倒し、最強の最強の称号を獲得しました（対王者連合 ' + GF.wins[0] + ' — ' + GF.wins[1] + '）'
     : '王者連合の勝利 — GRAND FINAL ' + GF.wins[0] + ' — ' + GF.wins[1] + ' で敗北しました';
   $('resultOv').classList.add('show');
-  updateRecordLine();
   whistle();
 }
 $('gfNextBtn').addEventListener('click', function(){
@@ -3667,7 +3654,24 @@ function checkOrientation(){
   document.body.classList.toggle('portrait', portrait);
   sim.paused = portrait;
 }
-window.addEventListener('resize', function(){ resizeGL(); fitFb(); checkOrientation(); });
+/* Rotation robustness: mobile browsers often fire the first
+   resize/orientationchange before the new viewport size is readable,
+   so a single check could latch the stale orientation (the ROTATE
+   overlay stayed up after the first turn and only cleared on the
+   second). Re-check on every orientation signal and again on the
+   following frames so the layout always settles. */
+function scheduleOrientationCheck(){
+  checkOrientation();
+  requestAnimationFrame(checkOrientation);
+  setTimeout(checkOrientation, 80);
+  setTimeout(checkOrientation, 250);
+  setTimeout(checkOrientation, 600);
+}
+window.addEventListener('resize', function(){ resizeGL(); fitFb(); scheduleOrientationCheck(); });
+window.addEventListener('orientationchange', scheduleOrientationCheck);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleOrientationCheck);
+if (window.screen && screen.orientation && screen.orientation.addEventListener)
+  screen.orientation.addEventListener('change', scheduleOrientationCheck);
 
 loadSave();
 /* query params for checks: ?mode=8bit&side=B&autostart=1 */
