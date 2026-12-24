@@ -3,12 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>ORBITAL SPORTS '66</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
-<script src="three.min.js"></script>
+<title>ORBITAL SPORTS '66 — Phase 2 (Side A + Side B)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.152.2/three.min.js"></script>
 <style>
   :root{
     --ivory:#F2EBE0; --teal:#1F6E78; --orange:#D95B30; --mustard:#E0A526;
@@ -177,7 +173,7 @@
   <!-- ================= TITLE SCREEN (standard v1.1 / 2-pane) ================= -->
   <div id="title">
     <div class="paneL">
-      <img class="logoBig" src="orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
+      <img class="logoBig" src="../orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
       <div class="discStage">
         <div id="disc">
           <div class="face front"><img class="cardArt" src="assets/os66-disc-card-side-a.png" alt="SIDE A : VOLLEY"></div>
@@ -334,6 +330,7 @@ var sim = {
     {team:1, x: 1.7, z: 2.3, role:'front'}, {team:1, x: 4.9, z:-2.7, role:'back'}, {team:1, x: 4.9, z: 2.7, role:'back'}
   ];
   baseA.forEach(function(p){ sim.playersA.push({team:p.team, baseX:p.x, baseZ:p.z, x:p.x, z:p.z, y:0, role:p.role, phase:Math.random()*6.28}); });
+  [0, 1].forEach(function(tm){ var n = 0; sim.playersA.forEach(function(p){ if (p.team === tm) p.slotA = n++; }); });   // index within team: 0 setter/blocker, 1 server, 2 attacker, 3 front, 4/5 back
   // Side B: GK + 4 fielders (slots 0..3 = ①..④) per team — Phase 2
   var baseB = [];
   [0, 1].forEach(function(tm){
@@ -421,9 +418,11 @@ function sheetUrl(code, alt){
   return 'assets/os66-volley-player-' + code.toLowerCase() + (alt ? '-alt' : '') + '.png';
 }
 function loadSheetTextures(code, alt){
-  var key = code + (alt ? ':alt' : '');
-  if (sheetTexByCode[key]) return sheetTexByCode[key];
-  var base = new THREE.TextureLoader().load(sheetUrl(code, alt));
+  return loadSheetByUrl(sheetUrl(code, alt));
+}
+function loadSheetByUrl(url){
+  if (sheetTexByCode[url]) return sheetTexByCode[url];
+  var base = new THREE.TextureLoader().load(url);
   base.magFilter = THREE.NearestFilter; base.minFilter = THREE.NearestFilter;
   function cellSet(flip){
     var cells = [];
@@ -439,8 +438,109 @@ function loadSheetTextures(code, alt){
     return cells;
   }
   var entry = { base: base, cells: cellSet(false), cellsF: cellSet(true) };
-  sheetTexByCode[key] = entry;
+  sheetTexByCode[url] = entry;
   return entry;
+}
+/* ============================ volley members: looks + traits ============================
+   Every volley country has assigned member sheets (ace = member 1; roster
+   and nicknames are canonical in assets/ace-src/ACE-LEDGER.md). A member
+   is tied to a team slot (P(team)[slot]): 0 = front-centre setter /
+   blocker, 1 = back-centre server, 2 = front attacker, 3 = front,
+   4 / 5 = back. Slots without a member keep the standard country sheet.
+   mods are subtle per-player differences, applied to BOTH teams:
+     spd movement-speed multiplier (non-controlled players)
+     rcv defence reach bonus (defenseCheck; also scales the controlled
+         defender's distance thresholds)
+     err defPlan positioning-error / reaction-delay scale for that defender
+     blk block modifier (CPU planBlock attempt+success, player block success)
+     jump jump-height bonus for spike / block jumps
+     srvD serve flight-duration scale (slot 1)   srvP serve fault scale
+     srvHard defence reach penalty against this player's serves
+     floater this player's serves inflate the defence plan error
+     atkD attack flight-duration scale (slot 2)   atkOut out-probability scale
+     feintP CPU feint-probability bonus (slot 2)  feintR defence reach change vs feints
+     tossD toss duration scale (as setter, or as the digger feeding the toss)
+     quick CPU quick-toss probability bonus for the setter's team
+     finish after this player's dig, the team's next attack flies faster
+     course CPU attacks aim at the corners more while this player is on court
+     joker CPU attack targets jitter while this player is on court          */
+var VOLLEY_MEMBERS = {
+  JPN: [
+    { slot:4, name:'粘りの守護神', mods:{ rcv:0.22, err:0.5, spd:1.02 } },
+    { slot:2, name:'疾風の切り札', mods:{ atkD:0.92, jump:0.08, spd:1.05 } },
+    { slot:0, name:'鉄の門番', mods:{ blk:0.12, jump:0.04, spd:0.97 } },
+    { slot:5, name:'つなぎの名手', mods:{ rcv:0.12, tossD:0.90 } }
+  ],
+  KOR: [
+    { slot:2, name:'電光石火のクイック', mods:{ atkD:0.90, spd:1.06 } },
+    { slot:1, name:'変幻のフローター', mods:{ floater:1, srvD:1.02 } },
+    { slot:3, name:'矢継ぎ早の連打手', mods:{ spd:1.07, rcv:0.06 } },
+    { slot:4, name:'瞬足の拾い屋', mods:{ spd:1.08, rcv:0.13, err:0.8 } }
+  ],
+  TUN: [
+    { slot:0, name:'砂漠の壁', mods:{ blk:0.14, jump:0.06 } },
+    { slot:2, name:'砂嵐のジャンパー', mods:{ jump:0.12, atkD:0.94 } },
+    { slot:4, name:'後衛の番犬', mods:{ rcv:0.14, spd:1.04 } },
+    { slot:1, name:'熱風の砲撃手', mods:{ srvD:0.86, srvP:0.85, srvHard:0.06 } }
+  ],
+  ITA: [
+    { slot:2, name:'技巧派の魔術師', mods:{ feintP:0.10, feintR:-0.15, atkOut:0.6 } },
+    { slot:3, name:'狙撃の貴公子', mods:{ course:1, spd:1.02, rcv:0.06 } },
+    { slot:0, name:'奇襲の演出家', mods:{ tossD:0.88, quick:0.15 } },
+    { slot:5, name:'老練のトス職人', mods:{ rcv:0.08, tossD:0.93, err:0.8 } }
+  ],
+  POL: [
+    { slot:2, name:'東欧の重戦車', mods:{ atkD:0.86, atkOut:1.1, jump:0.04 } },
+    { slot:0, name:'鋼の盾', mods:{ blk:0.12 } },
+    { slot:3, name:'寡黙の仕留め人', mods:{ finish:0.95, rcv:0.04 } },
+    { slot:4, name:'冷静の組み立て屋', mods:{ tossD:0.92, rcv:0.07 } }
+  ],
+  USA: [
+    { slot:1, name:'空爆ジャンプサーブ', mods:{ srvD:0.82, srvP:0.8, srvHard:0.08 } },
+    { slot:2, name:'打点の王者', mods:{ jump:0.12, atkD:0.93 } },
+    { slot:0, name:'万能の優等生', mods:{ blk:0.05, tossD:0.95, rcv:0.05, spd:1.02 } },
+    { slot:3, name:'炎の起爆剤', mods:{ spd:1.06, rcv:0.05, finish:0.96 } }
+  ],
+  BRA: [
+    { slot:2, name:'サンバのリズム', mods:{ atkD:0.94, feintP:0.08, feintR:-0.10, atkOut:0.9 } },
+    { slot:4, name:'情熱の舞姫', mods:{ rcv:0.12, spd:1.06 } },
+    { slot:3, name:'予測不能のジョーカー', mods:{ joker:1, spd:1.03, rcv:0.05 } },
+    { slot:5, name:'緑の旋風', mods:{ spd:1.09, rcv:0.10 } }
+  ],
+  FRA: [
+    { slot:0, name:'洗練の司令塔', mods:{ tossD:0.84, quick:0.20 } },
+    { slot:4, name:'銀髪の静寂', mods:{ rcv:0.13, err:0.7 } },
+    { slot:2, name:'ブロックアウトの名手', mods:{ atkOut:0.55, atkD:0.97 } },
+    { slot:1, name:'幻惑の曲者', mods:{ floater:1, srvD:1.03, spd:1.02 } }
+  ]
+};
+function memberSheetUrl(code, num, alt){
+  return 'assets/os66-volley-member-' + code.toLowerCase() + '-' + num + (alt ? '-alt' : '') + '.png';
+}
+function loadMemberSheet(code, num, alt){ return loadSheetByUrl(memberSheetUrl(code, num, alt)); }
+function aceNameOf(code){
+  var list = VOLLEY_MEMBERS[code];
+  return list && list.length ? list[0].name : '';
+}
+function memberWith(team, flag){
+  var ps = P(team);
+  for (var i = 0; i < ps.length; i++){ if (ps[i].mods && ps[i].mods[flag]) return ps[i]; }
+  return null;
+}
+function assignMembers(){
+  [0, 1].forEach(function(t){
+    var code = (t === 0 ? ownCountry() : oppCountry()).code;
+    var list = VOLLEY_MEMBERS[code] || [];
+    var ps = P(t);
+    ps.forEach(function(p){ p.member = 0; p.mods = null; p.memberName = ''; });
+    list.forEach(function(m, i){
+      var p = ps[m.slot];
+      if (p){ p.member = i + 1; p.mods = m.mods; p.memberName = m.name; }
+    });
+  });
+  window.__membersA = [0, 1].map(function(t){
+    return P(t).map(function(p){ return { slot:p.slotA, member:p.member, name:p.memberName }; });
+  });
 }
 function makeSheetActor(entry){
   var grp = new THREE.Group();
@@ -488,12 +588,18 @@ function poseForPlayer(p){
 }
 /* 8bit-mode images: the same official art, drawn pixelated into the 256x224 buffer */
 var img8ByCode = {};
+var img8ByUrl = {};
+function loadImg8ByUrl(url){
+  if (!img8ByUrl[url]){ var im = new Image(); im.src = url; img8ByUrl[url] = im; }
+  return img8ByUrl[url];
+}
 function loadImg8(code, alt){
   var key = code + (alt ? ':alt' : '');
   if (!img8ByCode[key]){ var im = new Image(); im.src = sheetUrl(code, alt); img8ByCode[key] = im; }
   return img8ByCode[key];
 }
 var teamImgs8 = [loadImg8('JPN'), loadImg8('KOR')];
+var playerImgs8 = [null, null];   // per-player 8bit images (member sheets), set by setTeamTextures
 var ballImg8 = new Image(); ballImg8.src = 'assets/os66-volleyball.png';
 var venueImg8 = new Image(); venueImg8.src = 'assets/os66-venue-full.png';
 
@@ -1037,7 +1143,7 @@ function drawPlayer8(g, x, z, y, team, hockey, pl){
   g.beginPath(); g.ellipse(sx, 158 - z * 10.5, Math.max(2.5, 6 - (y || 0) * 2), 2, 0, 0, 6.3); g.fill();
   g.globalAlpha = 1;
   if (!hockey && pl){
-    var img = teamImgs8[team];
+    var img = (playerImgs8[team] && pl.slotA !== undefined && playerImgs8[team][pl.slotA]) || teamImgs8[team];
     if (img && img.complete && img.naturalWidth){
       var pose = poseForPlayer(pl);
       var col = pose % 5, row = (pose / 5) | 0;
@@ -1643,22 +1749,29 @@ function planDefense(kind, team, tx, tz){
   var dp = designatedDefender(defTeam, tx, tz);
   var rk = teamRank(defTeam), ai = teamAI(defTeam);
   var err = PATTERN_ERR[G.rally % PATTERN_ERR.length];
+  // member traits: a steady defender (err) shrinks the positioning error
+  // and reacts sooner; a floater serve (slot 1 of the serving team)
+  // inflates the error of whoever receives it
+  var errS = (dp.mods && dp.mods.err) || 1;
+  if (kind === 'serve'){ var srvP = P(team)[1]; if (srvP.mods && srvP.mods.floater) errS *= 1.45; }
   G.defPlan = { team:defTeam, player:dp, ai:ai,
-    delay: rk.reactDelay + (ai ? 0 : 0.16),
-    errX: ai ? (Math.random()*0.5 - 0.25) : err[0] * sideSign(defTeam) * -1,
-    errZ: ai ? (Math.random()*0.5 - 0.25) : err[1] };
+    delay: (rk.reactDelay + (ai ? 0 : 0.16)) * ((dp.mods && dp.mods.err) ? (0.7 + 0.3 * dp.mods.err) : 1),
+    errX: (ai ? (Math.random()*0.5 - 0.25) : err[0] * sideSign(defTeam) * -1) * errS,
+    errZ: (ai ? (Math.random()*0.5 - 0.25) : err[1]) * errS };
   if (defTeam === 0) G.ctrl = dp;
 }
 function planBlock(kind, team, tx, tz){
   G.blockPlan = null;
   if (kind !== 'attack' || team !== 0) return;      // CPU block vs player attack
   var rk = oppRankEntry(), ai = !!oppCountry().aiEnabled;
-  var attemptP = ai ? (rk.id === 'ex' ? 0.55 : rk.id === 'strongest' ? 0.45 : 0.35) : (rk.id === 'weak' ? 0.14 : 0.22);
-  if (Math.random() > attemptP) return;
   var front = P(1)[0];
+  var blkM = (front.mods && front.mods.blk) || 0;   // member trait: blocker (slot 0)
+  var attemptP = ai ? (rk.id === 'ex' ? 0.55 : rk.id === 'strongest' ? 0.45 : 0.35) : (rk.id === 'weak' ? 0.14 : 0.22);
+  attemptP += blkM * 0.5;
+  if (Math.random() > attemptP) return;
   if (Math.abs(front.z - G.attackPoint.z) > 2.1) return;
-  G.blockPlan = { at:0.18, success: Math.random() < 0.42, front:front };
-  jumpPlayer(front, 0.95, 0.5);
+  G.blockPlan = { at:0.18, success: Math.random() < 0.42 + blkM, front:front };
+  jumpPlayer(front, 0.95 + ((front.mods && front.mods.jump) || 0), 0.5);
 }
 function startBlockedFlight(attTeam){
   var b = sim.volley.ball;
@@ -1683,14 +1796,20 @@ function startToss(team, quick){
   var ax = sideSign(team) * 2.0, az = clamp(b.z + (quick ? 0.4 : 1.1) * (G.rally % 2 ? 1 : -1), -3.4, 3.4);
   atk.tx = ax; atk.tz = az;
   G.attackPoint = { x:ax, z:az };
-  fly('toss', team, b.x, b.z, b.y, ax, az, quick ? 0.45 : 0.8, quick ? 1.5 : 2.6, { quick:quick });
+  // member traits: the setter's toss tempo (slot 0) and a connecting
+  // digger whose receive feeds the toss (lastReceiver) both quicken it
+  var tossMul = 1;
+  var setter = P(team)[0];
+  if (setter.mods && setter.mods.tossD) tossMul *= setter.mods.tossD;
+  if (G.lastReceiver && G.lastReceiver.team === team && G.lastReceiver.mods && G.lastReceiver.mods.tossD) tossMul *= G.lastReceiver.mods.tossD;
+  fly('toss', team, b.x, b.z, b.y, ax, az, (quick ? 0.45 : 0.8) * tossMul, quick ? 1.5 : 2.6, { quick:quick });
 }
 function startAttackPhase(team, quick){
   G.phase = 'attack'; G.attackTeam = team; G.tossQuick = quick;
   G.phaseT = team === 0 ? 0.65 : 0.3 + Math.random() * 0.25;
   var atk = P(team)[2];
   atk.tx = G.attackPoint.x; atk.tz = G.attackPoint.z;
-  jumpPlayer(atk, 0.95, G.phaseT + 0.15);
+  jumpPlayer(atk, 0.95 + ((atk.mods && atk.mods.jump) || 0), G.phaseT + 0.15);
   if (team === 0){
     G.ctrl = atk;
     setMsg('B＋方向：スパイク／クロス／フェイント（A：高く返す）', 1.6);
@@ -1699,7 +1818,11 @@ function startAttackPhase(team, quick){
 function attackFlight(team, kind, tx, tz, dur){
   var b = sim.volley.ball;
   var atk = P(team)[2];
-  fly(kind, team, G.attackPoint.x, G.attackPoint.z, b.y, tx, tz, dur, kind === 'feint' ? 1.75 : 1.6, {});   // feint: soft arc that just clears the tape (NET_TOP)
+  // member traits: the attacker's own power (slot 2) and a finisher's
+  // dig (lastReceiver) both speed the ball up
+  var durMul = (atk.mods && atk.mods.atkD) || 1;
+  if (G.lastReceiver && G.lastReceiver.team === team && G.lastReceiver.mods && G.lastReceiver.mods.finish) durMul *= G.lastReceiver.mods.finish;
+  fly(kind, team, G.attackPoint.x, G.attackPoint.z, b.y, tx, tz, dur * durMul, kind === 'feint' ? 1.75 : 1.6, {});   // feint: soft arc that just clears the tape (NET_TOP)
   beep(kind === 'feint' ? 380 : 110, kind === 'feint' ? 0.08 : 0.14, null, 0.1);
 }
 function decidePlayerAttack(type){
@@ -1720,7 +1843,7 @@ function decidePlayerAttack(type){
     G.ema.course = clamp(G.ema.course + ((tz >= 0 ? 1 : -1) - G.ema.course) * a, -rk.emaClamp, rk.emaClamp);
     G.ema.feint = clamp(G.ema.feint + (((kind === 'feint') ? 1 : 0) - G.ema.feint) * a, 0, rk.emaClamp);
   }
-  if (Math.random() < (type === 'aero' ? 0.05 : 0.03)){
+  if (Math.random() < (type === 'aero' ? 0.05 : 0.03) * ((atk.mods && atk.mods.atkOut) || 1)){   // member trait: attacker's accuracy (slot 2)
     fly(kind, 0, G.attackPoint.x, G.attackPoint.z, sim.volley.ball.y, 9.7, tz, dur, 1.6, { out:true });
     setMsg('アウト…!', 1.2);
     return;
@@ -1732,6 +1855,8 @@ function decideCPUAttack(){
   var defBacks = P(0).slice(1);
   var type = 'spike', tx, tz;
   var feintP = ai ? (0.12 + (G.ema.block > 0.4 ? 0.26 : 0) + (G.gatherT > 0 ? 0.08 : 0)) : 0.1;
+  var atkC = P(1)[2];
+  if (atkC.mods && atkC.mods.feintP) feintP += atkC.mods.feintP;   // member trait: feint specialist (slot 2)
   if (Math.random() < feintP) type = 'feint';
   if (type === 'feint'){
     tx = -1.05; tz = clamp(P(1)[2].tz + (Math.random() * 2 - 1), -3.6, 3.6);
@@ -1750,6 +1875,10 @@ function decideCPUAttack(){
   } else {
     tz = PATTERN_ATK[G.rally % PATTERN_ATK.length];
   }
+  // member traits on court: a marksman (course) pulls the attack toward
+  // the corners; a joker makes the target jitter
+  if (memberWith(1, 'course')) tz = (tz >= 0 ? 1 : -1) * Math.max(Math.abs(tz), 2.6);
+  if (memberWith(1, 'joker')) tz = clamp(tz + (Math.random() * 1.4 - 0.7), -4.2, 4.2);
   tx = -(5.8 + Math.random() * 2.3);
   attackFlight(1, 'attack', tx, tz, 0.85 * (1.9 - rk.speedMul));
 }
@@ -1758,16 +1887,25 @@ function defenseCheck(defTeam, flight){
   var d = dist2d(dp.x, dp.z, flight.tx, flight.tz);
   if (defTeam === 0 && dp === G.ctrl){
     var pend = G.pendingReceive;
-    if (pend && (G.now - pend.time) < 0.6 && d < 2.1 * VSCALE) return { ok:true, btn:pend.btn, via:'player' };
-    if (d < 0.85 * VSCALE) return { ok:true, btn:'A', via:'auto' };
-    if (d < 1.6 * VSCALE && Math.random() < 0.3) return { ok:false, lob:true };
+    var rcvS = 1 + ((dp.mods && dp.mods.rcv) || 0) * 0.8;   // member trait: a great digger covers more court
+    if (pend && (G.now - pend.time) < 0.6 && d < 2.1 * VSCALE * rcvS) return { ok:true, btn:pend.btn, via:'player' };
+    if (d < 0.85 * VSCALE * rcvS) return { ok:true, btn:'A', via:'auto' };
+    if (d < 1.6 * VSCALE * rcvS && Math.random() < 0.3) return { ok:false, lob:true };
     return { ok:false };
   }
   var ai = teamAI(defTeam);
   var reach = defTeam === 1 ? (ai ? 1.5 : 1.2) : (ai ? 1.35 : 1.05);
+  if (dp.mods && dp.mods.rcv) reach += dp.mods.rcv;   // member trait: digger's reach
   if (flight.kind === 'attack') reach -= 0.25;
-  if (flight.kind === 'feint') reach += ai ? 0.0 : -0.35;
-  if (flight.kind === 'serve') reach += 0.1;
+  if (flight.kind === 'feint'){
+    reach += ai ? 0.0 : -0.35;
+    var atkF = P(flight.team)[2];
+    if (atkF.mods && atkF.mods.feintR) reach += atkF.mods.feintR;   // member trait: a feint specialist is harder to read
+  }
+  if (flight.kind === 'serve'){
+    reach += 0.1;
+    if (flight.meta && flight.meta.srvHard) reach -= flight.meta.srvHard;   // member trait: power serve (slot 1)
+  }
   if (flight.kind === 'lob') reach += 0.35;
   if (G.frozen[defTeam] > 0) reach -= 0.55;
   var readHit = false;
@@ -1775,7 +1913,8 @@ function defenseCheck(defTeam, flight){
     if ((flight.tz >= 0) === (G.ema.course >= 0)){ reach += 0.35; readHit = true; }
   }
   reach *= VSCALE;   // body-radius reach follows the 2/3 character size
-  if (d < reach) return { ok:true, btn: Math.random() < (ai ? 0.45 : 0.25) ? 'B' : 'A', via: readHit ? 'read' : 'cpu' };
+  var quickP = (ai ? 0.45 : 0.25) + ((P(defTeam)[0].mods && P(defTeam)[0].mods.quick) || 0);   // member trait: setter's tempo (slot 0)
+  if (d < reach) return { ok:true, btn: Math.random() < quickP ? 'B' : 'A', via: readHit ? 'read' : 'cpu' };
   if (d < reach + 0.6 * VSCALE && Math.random() < 0.4) return { ok:false, lob:true };
   return { ok:false };
 }
@@ -1798,6 +1937,7 @@ function onFlightArrive(f){
   var defTeam = 1 - f.team;
   var res = defenseCheck(defTeam, f);
   if (res.ok){
+    G.lastReceiver = (G.defPlan && G.defPlan.team === defTeam) ? G.defPlan.player : designatedDefender(defTeam, f.tx, f.tz);
     if (res.via === 'read') lamp('scanLamp');
     G.pendingReceive = null;
     startReceive(defTeam, res.btn, f);
@@ -1838,7 +1978,7 @@ function endMatch(){
 }
 function startRally(){
   G.rally++;
-  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null;
+  G.flight = null; G.defPlan = null; G.blockPlan = null; G.pendingReceive = null; G.lastReceiver = null;
   G.frozen = [0, 0]; G.gatherT = 0;
   resetPositions();
   G.state = 'serve_wait';
@@ -1857,17 +1997,18 @@ function serveHit(byB){
   var tx = sideSign(1 - team) * (6.0 + q * 2.2);
   var tz = clamp(d.z * 3.4 + srv.tz * 0.3, -4.2, 4.2);
   G.state = 'rally';
+  var srvM = srv.mods || {};   // member traits of the server (slot 1)
   if (team === 1){ // CPU serve: fixed pattern target + error by rank
     var rk = oppRankEntry();
     tz = PATTERN_ATK[(G.rally + 2) % PATTERN_ATK.length] * 0.8;
-    if (Math.random() < (rk.id === 'weak' ? 0.12 : rk.id === 'normal' ? 0.09 : rk.id === 'strong' ? 0.06 : 0.04)){
+    if (Math.random() < (rk.id === 'weak' ? 0.12 : rk.id === 'normal' ? 0.09 : rk.id === 'strong' ? 0.06 : 0.04) * (srvM.srvP || 1)){
       fly('serve', 1, srv.x, srv.z, 2.2, 9.7, tz, 1.0, 2.2, { out:true });
       setMsg('サーブミス!', 1.2);
       return;
     }
   }
-  var weakServe = team === 0 && q < 0.3;   // mistimed player serve: flat arc that catches the net (net fault)
-  fly('serve', team, srv.x + sideSign(team) * 0.4, srv.z, 2.3, tx, tz, 1.05 - q * 0.3, weakServe ? 0.8 : 2.1, {});
+  var weakServe = team === 0 && q < 0.3 * (srvM.srvP || 1);   // mistimed player serve: flat arc that catches the net (net fault); a power server's window is a little wider
+  fly('serve', team, srv.x + sideSign(team) * 0.4, srv.z, 2.3, tx, tz, (1.05 - q * 0.3) * (srvM.srvD || 1), weakServe ? 0.8 : 2.1, { srvHard: srvM.srvHard || 0 });
   beep(210, 0.09, null, 0.09);
 }
 
@@ -1931,7 +2072,7 @@ function pressB(){
       var type = d.x > 0 ? 'aero' : d.x < 0 ? 'feint' : d.z !== 0 ? 'cross' : 'spike';
       decidePlayerAttack(type);
     } else {
-      jumpPlayer(P(0)[0], 0.9, 0.45);
+      jumpPlayer(P(0)[0], 0.9 + ((P(0)[0].mods && P(0)[0].mods.jump) || 0), 0.45);
       G.preBlockT = G.now;
       if (oppCountry().aiEnabled){
         var rk = oppRankEntry();
@@ -1945,7 +2086,7 @@ function pressB(){
     var b = sim.volley.ball;
     if (b.x > 0 && G.ctrl === P(0)[0]){
       // block attempt at the net
-      jumpPlayer(G.ctrl, 0.95, 0.5);
+      jumpPlayer(G.ctrl, 0.95 + ((G.ctrl.mods && G.ctrl.mods.jump) || 0), 0.5);
       G.preBlockT = G.now;
       if (oppCountry().aiEnabled){
         var rk2 = oppRankEntry();
@@ -1956,7 +2097,7 @@ function pressB(){
           G.frozen[0] = 0.35;
           lamp('readLamp');
           setMsg('BYPASS — フェイントに跳ばされた!', 1.3);
-        } else if (Math.random() < 0.48 + (G.gatherT > 0 ? 0.14 : 0)){
+        } else if (Math.random() < 0.48 + (G.gatherT > 0 ? 0.14 : 0) + ((G.ctrl.mods && G.ctrl.mods.blk) || 0)){   // member trait: blocker (slot 0)
           startBlockedFlight(1);
         } else setMsg('ブロック届かず', 0.8);
       }
@@ -1970,7 +2111,7 @@ function pressB(){
     // direct / 2-attack before the toss completes
     var atk = P(0)[0];
     G.ctrl = atk;
-    jumpPlayer(atk, 0.9, 0.45);
+    jumpPlayer(atk, 0.9 + ((atk.mods && atk.mods.jump) || 0), 0.45);
     G.attackPoint = { x:-2.0, z: sim.volley.ball.z };
     G.phase = 'attack'; G.attackTeam = 0;
     decidePlayerAttack('direct');
@@ -2062,6 +2203,7 @@ function movePlayers(dt){
       return;
     }
     var spd = p.team === 1 ? 4.3 * teamRank(1).speedMul : (teamAI(0) ? 4.3 : 4.0);
+    if (p.mods && p.mods.spd) spd *= p.mods.spd;   // member trait: footwork
     if (p.team === G.frozenTeam) spd = 0;
     var dx = (p.tx !== undefined ? p.tx : p.baseX) - p.x, dz = (p.tz !== undefined ? p.tz : p.baseZ) - p.z;
     var dd = Math.sqrt(dx*dx + dz*dz);
@@ -3151,13 +3293,21 @@ function setTeamTextures(){
   if (!actorsA.length) return;
   var own = ownCountry(), opp = oppCountry();
   var ownAlt = usesAltKit('A', own.code, opp.code), oppAlt = usesAltKit('A', opp.code, own.code);
-  var eOwn = loadSheetTextures(own.code, ownAlt), eOpp = loadSheetTextures(opp.code, oppAlt);
+  assignMembers();
+  var codes = [own.code, opp.code], alts = [ownAlt, oppAlt];
   actorsA.forEach(function(e){
-    e.sheet = e.player.team === 0 ? eOwn : eOpp;
+    var p = e.player;
+    e.sheet = p.member ? loadMemberSheet(codes[p.team], p.member, alts[p.team])
+                       : loadSheetTextures(codes[p.team], alts[p.team]);
     e.pose = -1;   // force pose refresh with the new sheet on the next frame
   });
   window.__teamColors8 = [own.primary, opp.primary];
   teamImgs8 = [loadImg8(own.code, ownAlt), loadImg8(opp.code, oppAlt)];
+  playerImgs8 = [0, 1].map(function(t){
+    return P(t).map(function(p){
+      return p.member ? loadImg8ByUrl(memberSheetUrl(codes[t], p.member, alts[t])) : teamImgs8[t];
+    });
+  });
 }
 function applyMode(m, silent){
   mode = (m === '8BIT') ? '8bit' : 'hd';
@@ -3327,6 +3477,10 @@ function startMatch(skipDrone){
   }
   window.__onDroneEnd = function(){ beginPlay(); };
   startDrone();
+  if (sim.side === 'A'){
+    // pre-match display: both aces' nicknames, shown during the drone lap
+    setMsg('ACE — ' + S.own + '「' + aceNameOf(S.own) + '」 vs ' + S.opp + '「' + aceNameOf(S.opp) + '」', 4.2);
+  }
 }
 function beginPlay(){
   if (G.state !== 'drone') return;
