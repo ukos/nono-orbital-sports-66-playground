@@ -91,7 +91,7 @@
   /* ---------- Phase 1: title screen (standard v1.1, landscape 2-pane) ---------- */
   #title{position:fixed;inset:0;z-index:20;display:flex;background:linear-gradient(120deg,#265d66,#17323a 70%);padding:calc(env(safe-area-inset-top,0px) + 20px) 20px 20px}
   #title.hidden{display:none}
-  .paneL{width:40%;flex:none;display:flex;flex-direction:column;align-items:center;gap:20px;padding-right:18px;border-right:2px solid rgba(200,207,210,.35);overflow:hidden}
+  .paneL{width:40%;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding-right:18px;border-right:2px solid rgba(200,207,210,.35);overflow:hidden}
   .paneL img.logoBig{width:min(300px,86%);border-radius:12px;border:3px solid var(--chrome);box-shadow:0 10px 28px rgba(0,0,0,.45)}
   .paneR{flex:1;min-width:0;overflow-y:auto;padding-left:20px;display:flex;flex-direction:column;gap:12px}
   .paneR h2{font-size:13px;letter-spacing:.24em;color:var(--mustard);margin-top:4px}
@@ -100,7 +100,12 @@
   .paneL .bigbtn{text-align:center}
   .paneL .face{text-align:center}
   #sideLabel{width:100%;text-align:center}
-  #flipBtn{margin-left:auto;margin-right:auto;text-align:center}
+  .flipBox #sideLabel{white-space:nowrap;font-size:13px;letter-spacing:.08em}
+  #flipBtn{width:100%}
+  /* right-pane top block: FLIP gimmick (left) + start buttons (right) */
+  .paneTop{display:flex;gap:20px;flex:none;align-items:flex-start}
+  .flipBox{flex:none;width:196px;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .startBox{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
   /* Button groups: uniform grid — every chip in a group shares the same
      width and height and the column edges line up across rows. */
   .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -116,7 +121,6 @@
     color:var(--charcoal);font-size:16px;font-weight:800;letter-spacing:.14em;cursor:pointer;text-align:center}
   .bigbtn.primary{background:var(--orange);color:#fff}
   .bigbtn:active{transform:translateY(1px)}
-  #playBtn{height:56px;font-size:19px}
   .rec{font-size:11.5px;line-height:1.7;color:#bcd6d9;letter-spacing:.04em}
   #lineupRows{display:flex;flex-direction:column;gap:8px}
   .luRow{display:grid;grid-template-columns:30px repeat(3,1fr);gap:8px;align-items:center}
@@ -181,19 +185,24 @@
   <div id="title">
     <div class="paneL">
       <img class="logoBig" src="orbital-sports-66-logo.jpg" alt="ORBITAL SPORTS '66">
-      <div class="discStage">
-        <div id="disc">
-          <div class="face front"><img class="cardArt" src="assets/os66-disc-card-side-a.png" alt="SIDE A : VOLLEY"></div>
-          <div class="face back"><img class="cardArt" src="assets/os66-disc-card-side-b.png" alt="SIDE B : ICE HOCKEY"></div>
-        </div>
-      </div>
-      <div id="sideLabel">NOW PLAYING : <span id="sideNow">SIDE A</span></div>
-      <button class="bigbtn" id="flipBtn" style="width:230px">FLIP DISC</button>
     </div>
     <div class="paneR">
-      <button class="bigbtn" id="newBtn">はじめから</button>
-      <button class="bigbtn" id="contBtn" style="display:none">つづきから</button>
-      <button class="bigbtn primary" id="playBtn">▶ PLAY</button>
+      <div class="paneTop">
+        <div class="flipBox">
+          <div class="discStage">
+            <div id="disc">
+              <div class="face front"><img class="cardArt" src="assets/os66-disc-card-side-a.png" alt="SIDE A : VOLLEY"></div>
+              <div class="face back"><img class="cardArt" src="assets/os66-disc-card-side-b.png" alt="SIDE B : ICE HOCKEY"></div>
+            </div>
+          </div>
+          <div id="sideLabel">NOW PLAYING : <span id="sideNow">SIDE A</span></div>
+          <button class="bigbtn" id="flipBtn">FLIP DISC</button>
+        </div>
+        <div class="startBox">
+          <button class="bigbtn" id="newBtn">はじめから</button>
+          <button class="bigbtn" id="contBtn" style="display:none">つづきから</button>
+        </div>
+      </div>
 
       <h2>自チーム OWN TEAM</h2>
       <div class="seg" id="ownChips"></div>
@@ -1619,7 +1628,6 @@ function freshRecords(){ return { volley:{beaten:[], ex:false}, hockey:{beaten:[
 
 /* ================= Phase 3: ladder / EX / GRAND FINAL context ================= */
 var CUR = { kind:'normal' };            // 'normal' | 'ex' | 'gf' — what the current match counts as
-var EXARM = false, GFARM = false;       // title-screen arming for the PLAY button
 var GF = null;                          // GRAND FINAL series: { wins:[p,c], face, phase:'faces'|'final'|'done', finalSport }
 var HCFG = { periods:3, clock:90 };     // hockey match config (GRAND FINAL faces: 1 period x 60s)
 function exRankEntry(){ for (var i=0;i<DATA.ranks.length;i++) if (DATA.ranks[i].id==='ex') return DATA.ranks[i]; return DATA.ranks[DATA.ranks.length-1]; }
@@ -3347,7 +3355,6 @@ function rebuildChips(){
   var ownBox = $('ownChips'); ownBox.innerHTML = '';
   list.forEach(function(c){
     var b = chip(c.code, c.name + '／' + (c.rank === 'player' ? '標準' : rankOf(c).label), c.primary, S.own === c.code, function(){
-      EXARM = false; GFARM = false;
       S.own = c.code;
       if (S.opp === S.own) S.opp = list.filter(function(x){ return x.code !== S.own; })[0].code;
       if (sim.side === 'B') S.lineupB = countryBy(DATA.hockey, S.own).lineup.slice();
@@ -3357,8 +3364,7 @@ function rebuildChips(){
   });
   var oppBox = $('oppChips'); oppBox.innerHTML = '';
   list.forEach(function(c){
-    var b = chip(c.code, c.name + '／' + (c.rank === 'player' ? '標準' : rankOf(c).label) + (c.aiEnabled ? '／AI' : ''), c.primary, S.opp === c.code && !EXARM && !GFARM, function(){
-      EXARM = false; GFARM = false;
+    var b = chip(c.code, c.name + '／' + (c.rank === 'player' ? '標準' : rankOf(c).label) + (c.aiEnabled ? '／AI' : ''), c.primary, S.opp === c.code, function(){
       S.opp = c.code; persist(); rebuildChips(); setTeamTextures();
     });
     if (c.code === S.own) b.disabled = true;
@@ -3391,7 +3397,7 @@ function rebuildChips(){
   $('contBtn').style.display = saveExists() ? '' : 'none';
   buildLadder();
 }
-/* Phase 3: world ladder + EX (crown match) + GRAND FINAL arming */
+/* Phase 3: world ladder + EX (crown match) + GRAND FINAL (crown chips start directly) */
 function buildLadder(){
   var side = sim.side;
   var box = $('ladderChips'); box.innerHTML = '';
@@ -3400,8 +3406,7 @@ function buildLadder(){
     var done = b.indexOf(c.code) >= 0;
     var isNext = c.code === next;
     var btn = chip((done ? '✓ ' : '') + c.code, c.name + '／' + rankOf(c).label + (isNext ? '／NEXT' : ''), c.primary,
-      S.opp === c.code && !EXARM && !GFARM, function(){
-        EXARM = false; GFARM = false;
+      S.opp === c.code, function(){
         S.opp = c.code; persist(); rebuildChips(); setTeamTextures();
       });
     if (isNext) btn.classList.add('next');
@@ -3411,34 +3416,33 @@ function buildLadder(){
   var remain = ladderList(side).filter(function(c){ return b.indexOf(c.code) < 0; }).length;
   var exBtn;
   if (exUnlocked(side)){
-    exBtn = chip('EX 王座戦', champCode(side) + ' 完全版' + (exBeaten(side) ? '／制覇済 ✓' : '／解放!'), '#C1121F', EXARM, function(){
-      EXARM = !EXARM; GFARM = false; persist(); rebuildChips();
+    exBtn = chip('EX 王座戦', champCode(side) + ' 完全版' + (exBeaten(side) ? '／制覇済 ✓' : '／解放!'), '#C1121F', false, function(){
+      startExMatch();
     });
     exBtn.classList.add('exbtn');
   } else {
     exBtn = chip('EX 王座戦', 'ラダー制覇まで あと ' + remain + ' カ国', '#555555', false, function(){});
     exBtn.disabled = true;
   }
+  exBtn.id = 'exChip';
   cr.appendChild(exBtn);
   var gfBtn;
   if (gfUnlocked()){
-    gfBtn = chip('ORBITAL GRAND FINAL', S.records.gfChampion ? '制覇済み 👑／再挑戦可' : '両面交互の特別戦', '#C1121F', GFARM, function(){
-      GFARM = !GFARM; EXARM = false; persist(); rebuildChips();
+    gfBtn = chip('ORBITAL GRAND FINAL', S.records.gfChampion ? '制覇済み 👑／再挑戦可' : '両面交互の特別戦', '#C1121F', false, function(){
+      persist(); startGF();
     });
     gfBtn.classList.add('exbtn');
   } else {
     gfBtn = chip('ORBITAL GRAND FINAL', '両面のEX制覇で解放', '#555555', false, function(){});
     gfBtn.disabled = true;
   }
+  gfBtn.id = 'gfChip';
   cr.appendChild(gfBtn);
   $('ladderInfo').textContent =
     'ラダー：' + (next ? '次の相手は ' + next + ' です' : 'この面の7カ国は制覇済みです') +
     ' ／ EX：Side A ' + (S.records.volley.ex ? '制覇 👑' : exUnlocked('A') ? '解放中' : '未解放') +
     '・Side B ' + (S.records.hockey.ex ? '制覇 👑' : exUnlocked('B') ? '解放中' : '未解放') +
     ' ／ GRAND FINAL：' + (S.records.gfChampion ? '制覇 👑' : gfUnlocked() ? '解放中' : '未解放');
-  $('playBtn').textContent = GFARM ? '▶ ORBITAL GRAND FINAL'
-    : EXARM ? '▶ EX 王座戦 — ' + champCode(side) + ' 完全版'
-    : '▶ PLAY';
 }
 function setTeamTextures(){
   if (!actorsA.length) return;
@@ -3514,7 +3518,7 @@ var MODAL_TEXTS = [
 ];
 $('newBtn').addEventListener('click', function(){
   ensureAudio();
-  if (!saveExists()){ S.session = 'new'; return; }
+  if (!saveExists()){ S.session = 'new'; startNormalMatch(); return; }
   modalStep = 0;
   $('modalText').textContent = MODAL_TEXTS[0];
   $('modalOv').classList.add('show');
@@ -3527,9 +3531,10 @@ $('modalOk').addEventListener('click', function(){
   S.records = freshRecords();
   S.session = 'new';
   persist(); rebuildChips();
+  startNormalMatch();
 });
 $('modalNg').addEventListener('click', function(){ $('modalOv').classList.remove('show'); });
-$('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; });
+$('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; startNormalMatch(); });
 
 /* ================= GRAND FINAL (Phase 3) =================
    Format (GDD v1.3 §3.2): a special series alternating faces — Side A
@@ -3636,23 +3641,25 @@ function beginPlay(){
   if (sim.side === 'B'){ G.state = 'hockey'; H.faceT = 1.3; return; }
   startRally();
 }
-$('playBtn').addEventListener('click', function(){
-  ensureAudio(); persist();
-  if (GFARM){ startGF(); return; }
-  if (EXARM){
-    CUR.kind = 'ex';
-    S.opp = champCode(S.side);
-    HCFG = { periods:3, clock:90 };
-    startMatch(false);
-    return;
-  }
+/* Start entries (no PLAY button): はじめから / つづきから start a normal
+   match with the current title settings; the EX chip starts the crown
+   match and the GRAND FINAL chip starts the series, both directly. */
+function startNormalMatch(){
+  persist();
   CUR.kind = 'normal';
   HCFG = { periods:3, clock:90 };
   startMatch(false);
-});
+}
+function startExMatch(){
+  persist();
+  CUR.kind = 'ex';
+  S.opp = champCode(S.side);
+  HCFG = { periods:3, clock:90 };
+  startMatch(false);
+}
 function backToTitle(){
   G.state = 'title'; G.userPaused = false;
-  CUR.kind = 'normal'; GF = null; EXARM = false; GFARM = false;
+  CUR.kind = 'normal'; GF = null;
   HCFG = { periods:3, clock:90 };
   $('hud').classList.remove('ex');
   $('gfNextBtn').style.display = 'none';
@@ -3755,14 +3762,12 @@ window.__phase2 = {
 window.__phase3 = {
   get records(){ return JSON.parse(JSON.stringify(S.records)); },
   get cur(){ return CUR.kind; },
-  get exArm(){ return EXARM; },
-  get gfArm(){ return GFARM; },
   get gf(){ return GF ? { wins: GF.wins.slice(), face: GF.face, phase: GF.phase, finalSport: GF.finalSport } : null; },
   get cooling(){ return S.cooling; },
   ladder: function(side){ side = side || S.side; return { next: nextOppCode(side), exUnlocked: exUnlocked(side), exBeaten: exBeaten(side), gfUnlocked: gfUnlocked() }; },
-  armEX: function(){ EXARM = true; GFARM = false; rebuildChips(); },
-  armGF: function(){ GFARM = true; EXARM = false; rebuildChips(); },
-  play: function(){ $('playBtn').click(); },
+  play: function(){ startNormalMatch(); },
+  startEX: function(){ startExMatch(); },
+  startGF: function(){ startGF(); },
   gfNext: function(){ $('gfNextBtn').click(); },
   toTitle: function(){ backToTitle(); },
   setCooling: function(v){ S.cooling = !!v; persist(); rebuildChips(); },
