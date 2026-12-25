@@ -86,13 +86,13 @@
   #rotate .sub{font-size:13px;letter-spacing:.14em;color:#5a564f}
   body.portrait #rotate{display:flex}
   @media (max-width:760px){ #disc{width:132px;height:150px} }
-  @media (max-height:680px){ #title .paneL img.logoBig{width:min(228px,80%)} #disc{width:128px;height:145px} }
+  @media (max-height:680px){ #disc{width:128px;height:145px} }
 
   /* ---------- Phase 1: title screen (standard v1.1, landscape 2-pane) ---------- */
   #title{position:fixed;inset:0;z-index:20;display:flex;background:linear-gradient(120deg,#265d66,#17323a 70%);padding:calc(env(safe-area-inset-top,0px) + 20px) 20px 20px}
   #title.hidden{display:none}
   .paneL{width:40%;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding-right:18px;border-right:2px solid rgba(200,207,210,.35);overflow:hidden}
-  .paneL img.logoBig{width:min(300px,86%);border-radius:12px;border:3px solid var(--chrome);box-shadow:0 10px 28px rgba(0,0,0,.45)}
+  .paneL img.logoBig{width:90%;max-height:calc(100vh - 40px - env(safe-area-inset-top,0px));object-fit:contain;border-radius:12px;border:3px solid var(--chrome);box-shadow:0 10px 28px rgba(0,0,0,.45)}
   .paneR{flex:1;min-width:0;overflow-y:auto;padding-left:20px;display:flex;flex-direction:column;gap:12px}
   .paneR h2{font-size:13px;letter-spacing:.24em;color:var(--mustard);margin-top:4px}
   /* left pane objects: all inner text centered (right pane stays left-aligned) */
@@ -121,6 +121,7 @@
     color:var(--charcoal);font-size:16px;font-weight:800;letter-spacing:.14em;cursor:pointer;text-align:center}
   .bigbtn.primary{background:var(--orange);color:#fff}
   .bigbtn:active{transform:translateY(1px)}
+  .bigbtn:disabled{opacity:.45;cursor:default}
   .rec{font-size:11.5px;line-height:1.7;color:#bcd6d9;letter-spacing:.04em}
   #lineupRows{display:flex;flex-direction:column;gap:8px}
   .luRow{display:grid;grid-template-columns:30px repeat(3,1fr);gap:8px;align-items:center}
@@ -161,10 +162,11 @@
   .ovl .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
   .ovl .row .bigbtn{width:220px}
   @media (max-width:760px){ .paneL{width:36%} .paneL img.logoBig{width:92%} }
-  /* Short landscape viewports (phones): the left pane is fixed by the
-     standard, so logo/disc/gaps shrink until FLIP DISC fits on screen. */
-  @media (max-height:560px){ #title .paneL img.logoBig{width:min(168px,76%)} #title #disc{width:101px;height:114px} }
-  @media (max-height:460px){ #title .paneL{gap:8px} #title .paneL img.logoBig{width:min(124px,70%)} #title #disc{width:80px;height:90px} }
+  /* Short landscape viewports (phones): the disc (now in the right pane)
+     and pane gaps shrink with height. The left-pane logo is sized by pane
+     width and only guarded by max-height, so it stays large. */
+  @media (max-height:560px){ #title #disc{width:101px;height:114px} }
+  @media (max-height:460px){ #title .paneL{gap:8px} #title #disc{width:80px;height:90px} }
 
 </style>
 </head>
@@ -201,6 +203,7 @@
         <div class="startBox">
           <button class="bigbtn" id="newBtn">はじめから</button>
           <button class="bigbtn" id="contBtn" style="display:none">つづきから</button>
+          <button class="bigbtn" id="tournBtn">トーナメント</button>
         </div>
       </div>
 
@@ -3395,6 +3398,7 @@ function rebuildChips(){
   $('settingsA').style.display = sim.side === 'A' ? '' : 'none';
   $('settingsB').style.display = sim.side === 'B' ? '' : 'none';
   $('contBtn').style.display = saveExists() ? '' : 'none';
+  refreshTournBtn();
   buildLadder();
 }
 /* Phase 3: world ladder + EX (crown match) + GRAND FINAL (crown chips start directly) */
@@ -3535,6 +3539,7 @@ $('modalOk').addEventListener('click', function(){
 });
 $('modalNg').addEventListener('click', function(){ $('modalOv').classList.remove('show'); });
 $('contBtn').addEventListener('click', function(){ ensureAudio(); S.session = 'continue'; startNormalMatch(); });
+$('tournBtn').addEventListener('click', function(){ ensureAudio(); startTournament(); });
 
 /* ================= GRAND FINAL (Phase 3) =================
    Format (GDD v1.3 §3.2): a special series alternating faces — Side A
@@ -3649,6 +3654,23 @@ function startNormalMatch(){
   CUR.kind = 'normal';
   HCFG = { periods:3, clock:90 };
   startMatch(false);
+}
+/* Tournament: one press starts a normal match against the ladder's next
+   unbeaten opponent on the current side (records.beaten is the only
+   progression; the manually selected opponent chip is not used). When the
+   side's ladder is fully beaten the button is disabled and says so. */
+function refreshTournBtn(){
+  var done = nextOppCode(sim.side) === null;
+  var b = $('tournBtn');
+  b.disabled = done;
+  b.textContent = done ? 'トーナメント制覇！' : 'トーナメント';
+}
+function startTournament(){
+  var nxt = nextOppCode(sim.side);
+  if (!nxt) return;
+  S.opp = nxt;
+  S.session = 'continue';
+  startNormalMatch();
 }
 function startExMatch(){
   persist();
